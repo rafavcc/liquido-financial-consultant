@@ -1,5 +1,6 @@
-import type { AlertCode, Indexer, ProductData, ProductType } from "../api/types";
-import { formatPct } from "./format";
+import type { AlertCode, Horizonte, Indexer, ProductData, ProductType, SimulationResult } from "../api/types";
+import { formatDate, formatPct } from "./format";
+import type { Ordenacao } from "./ordering";
 
 export function indexLabel(indexador: Indexer, taxa: string): string {
   switch (indexador) {
@@ -18,7 +19,7 @@ export type TipoGrupo = "CDB" | "LCI_LCA" | "CRI_CRA" | "TESOURO" | "FUNDOS";
 
 export const TIPO_GRUPOS: { id: TipoGrupo; label: string }[] = [
   { id: "CDB", label: "CDB" },
-  { id: "LCI_LCA", label: "LCI/LCA" },
+  { id: "LCI_LCA", label: "LCI/LCA/LCD" },
   { id: "CRI_CRA", label: "CRI/CRA" },
   { id: "TESOURO", label: "Tesouro" },
   { id: "FUNDOS", label: "Fundos" },
@@ -26,7 +27,7 @@ export const TIPO_GRUPOS: { id: TipoGrupo; label: string }[] = [
 
 export function tipoGrupo(t: ProductType): TipoGrupo {
   if (t === "CDB") return "CDB";
-  if (t === "LCI" || t === "LCA") return "LCI_LCA";
+  if (t === "LCI" || t === "LCA" || t === "LCD") return "LCI_LCA";
   if (t === "CRI" || t === "CRA") return "CRI_CRA";
   if (t === "FUNDO_RF") return "FUNDOS";
   return "TESOURO";
@@ -46,7 +47,7 @@ const TIPO_LABEL: Partial<Record<ProductType, string>> = {
 export const tipoLabel = (t: ProductType): string => TIPO_LABEL[t] ?? t;
 
 /** Isenção de IR: lista vem de /settings (ir_exempt_types); esta é só o fallback enquanto carrega. */
-export const ISENTOS_PADRAO: ProductType[] = ["LCI", "LCA", "CRI", "CRA"];
+export const ISENTOS_PADRAO: ProductType[] = ["LCI", "LCA", "LCD", "CRI", "CRA"];
 export const isIsento = (t: ProductType, isentos: ProductType[] = ISENTOS_PADRAO): boolean => isentos.includes(t);
 
 /** Prazo de resgate "D+N", só para fundos. */
@@ -69,5 +70,40 @@ export const ALERT_META: Record<AlertCode, { icon: string; text: string; tone: A
   SEM_DADOS_MERCADO: { icon: "📡", text: "Sem dados de mercado", tone: "off" },
   RESGATE_DN: { icon: "🗓️", text: "Prazo de resgate", tone: "info" },
   VENCIDO: { icon: "⌛", text: "Produto vencido", tone: "neg" },
+  OFERTA_ANTIGA: { icon: "⏳", text: "Oferta antiga", tone: "warn" },
+  IMPORTADO_IA: { icon: "🤖", text: "Importado por IA", tone: "off" },
   ERRO_CALCULO: { icon: "⚠️", text: "Erro de cálculo", tone: "neg" },
 };
+
+export const ORDENACOES: { id: Ordenacao; label: string }[] = [
+  { id: "VALOR_LIQUIDO", label: "Valor líquido" },
+  { id: "TAXA", label: "Taxa líquida a.a." },
+  { id: "CUSTO_BENEFICIO", label: "Custo-benefício" },
+  { id: "PRAZO", label: "Menor prazo de saída" },
+  { id: "SEGURANCA", label: "Segurança" },
+];
+
+export const HORIZONTES: { id: Horizonte; label: string }[] = [
+  { id: "SEM_DATA", label: "Sem data" },
+  { id: "UM_ANO", label: "1 ano" },
+  { id: "DOIS_ANOS", label: "2 anos" },
+  { id: "DATA", label: "Escolher data" },
+];
+
+/** Quando o dinheiro fica disponível. `hoje` em ISO (yyyy-mm-dd). */
+export function prazoSaidaLabel(r: SimulationResult, hoje: string): string | null {
+  if (r.prazo_saida_dias === null) return null;
+  const p = r.product;
+  const diaria = "Liquidez diária";
+  if (p.tipo === "FUNDO_RF") {
+    const n = p.prazo_resgate_dias ?? 0;
+    return n === 0 ? diaria : `D+${n}`;
+  }
+  if (p.tipo === "TESOURO_SELIC") return diaria;
+  if (p.tipo.startsWith("TESOURO_")) return p.data_vencimento === null ? null : `Venda antes de ${formatDate(p.data_vencimento)} a preço de mercado`;
+  if (p.liquidez === "DIARIA") return diaria;
+  if (p.liquidez === "DIARIA_APOS_CARENCIA") {
+    return p.data_carencia !== null && p.data_carencia > hoje ? `Carência até ${formatDate(p.data_carencia)}` : diaria;
+  }
+  return p.data_vencimento === null ? null : `Preso até ${formatDate(p.data_vencimento)}`;
+}

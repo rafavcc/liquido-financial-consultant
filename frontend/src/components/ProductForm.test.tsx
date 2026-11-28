@@ -141,14 +141,14 @@ test("Fundo envia liquidez DIARIA, vencimento nulo e campos do fundo", async () 
 test("resposta 422 mostra mensagens no topo e junto ao campo", async () => {
   const user = userEvent.setup();
   mocked.products.create.mockRejectedValue(
-    new ApiError(422, ["LCI exige carência mínima de 12 meses", "taxa: valor fora do intervalo"]),
+    new ApiError(422, ["LCI exige prazo mínimo de 12 meses", "taxa: valor fora do intervalo"]),
   );
   setup();
   await preencheBasico(user);
   await user.type(screen.getByLabelText("Taxa"), "112");
   await user.click(screen.getByRole("button", { name: "Salvar" }));
   const alert = await screen.findByRole("alert");
-  expect(within(alert).getByText("LCI exige carência mínima de 12 meses")).toBeInTheDocument();
+  expect(within(alert).getByText("LCI exige prazo mínimo de 12 meses")).toBeInTheDocument();
   expect(within(alert).getByText("taxa: valor fora do intervalo")).toBeInTheDocument();
   expect(screen.getByText("valor fora do intervalo", { selector: "p" })).toBeInTheDocument();
 });
@@ -201,7 +201,7 @@ test("edição sem alterar nada reenvia todos os campos idênticos (inclui valor
     id: "abc", tipo: original.tipo, nome: original.nome, emissor: "Banco Z", plataforma: "BTG Pactual",
     indexador: original.indexador, taxa: "1.125", data_vencimento: "2029-05-10", valor_minimo: "1000.505",
     liquidez: "DIARIA_APOS_CARENCIA", data_carencia: "2027-06-01", cobertura: "FGC", ativo: true, exemplo: false,
-    observacoes: "nota", taxa_adm: null, prazo_resgate_dias: null, classe_tributaria: null,
+    observacoes: "nota", taxa_adm: null, prazo_resgate_dias: null, classe_tributaria: null, disponivel_ate: null,
   });
 });
 
@@ -219,7 +219,7 @@ test("edição de fundo sem alterar nada reenvia campos do fundo idênticos", as
     id: "f1", tipo: "FUNDO_RF", nome: "Fundo X", emissor: fundo.emissor, plataforma: fundo.plataforma,
     indexador: fundo.indexador, taxa: "1.05", data_vencimento: null, valor_minimo: "500", liquidez: "DIARIA",
     data_carencia: null, cobertura: "NENHUMA", ativo: true, exemplo: false, observacoes: fundo.observacoes,
-    taxa_adm: "0.003", prazo_resgate_dias: 30, classe_tributaria: "CURTO",
+    taxa_adm: "0.003", prazo_resgate_dias: 30, classe_tributaria: "CURTO", disponivel_ate: null,
   });
 });
 
@@ -245,4 +245,11 @@ test("trocar o tipo limpa erros do topo e dos campos", async () => {
   await user.selectOptions(screen.getByLabelText("Tipo"), "LCA");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByText("inválida")).toBeNull();
+});
+
+test("LCD existe como tipo e não oferece liquidez Diária", async () => {
+  const user = userEvent.setup();
+  setup();
+  await user.selectOptions(screen.getByLabelText("Tipo"), "LCD");
+  expect(within(screen.getByLabelText("Liquidez")).queryByRole("option", { name: "Diária" })).toBeNull();
 });

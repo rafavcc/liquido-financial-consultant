@@ -1,13 +1,13 @@
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
 
-from app.domain.products.base import ProductType
+from app.domain.products.base import Indexer, ProductType
 
 D = Decimal
 
-_ISENTOS = {ProductType.LCI, ProductType.LCA, ProductType.CRI, ProductType.CRA}
+_ISENTOS = {ProductType.LCI, ProductType.LCA, ProductType.LCD, ProductType.CRI, ProductType.CRA}
 
 
 def _default_ir_brackets() -> list["IrBracket"]:
@@ -55,8 +55,23 @@ class Settings(BaseModel):
     manual_ipca_by_year: dict[int, Decimal] = Field(default_factory=dict)
     market_cache_ttl_hours: int = 6
     fgc_limite: Decimal = D("250000")
-    carencia_min_meses_lci: int = 12
-    carencia_min_meses_lca: int = 9
+    prazo_min_meses_lci: int = 6
+    prazo_min_meses_lci_ipca: int = 36
+    prazo_min_meses_lca: int = 6
+    prazo_min_meses_lca_ipca: int = 12
+    prazo_min_meses_lcd: int = 12
+    # A ordem importa: oferta_expira_dias vem antes para o validador de oferta_alerta_dias enxergá-la.
+    # validate_default=True faz o validador rodar também quando o alerta é omitido (padrão 14).
+    oferta_expira_dias: int = 28
+    oferta_alerta_dias: int = Field(14, validate_default=True)
+
+    @field_validator("oferta_alerta_dias")
+    @classmethod
+    def _alerta_antes_da_expiracao(cls, v: int, info: ValidationInfo) -> int:
+        expira = info.data.get("oferta_expira_dias")
+        if v < 1 or (expira is not None and v >= expira):
+            raise ValueError("o alerta de oferta antiga deve vir antes da expiração")
+        return v
 
     @model_validator(mode="after")
     def _validate(self) -> "Settings":
@@ -81,8 +96,25 @@ class Settings(BaseModel):
         ):
             _check_rate(getattr(self, name), name)
 
+        for name in (
+            "prazo_min_meses_lci", "prazo_min_meses_lci_ipca", "prazo_min_meses_lca",
+            "prazo_min_meses_lca_ipca", "prazo_min_meses_lcd",
+        ):
+            if getattr(self, name) < 0:
+                raise ValueError("prazo mínimo não pode ser negativo")
+
         if self.market_cache_ttl_hours < 1:
             raise ValueError("market_cache_ttl_hours deve ser >= 1")
         if self.projection_mode == "manual" and not (self.manual_selic_by_year and self.manual_ipca_by_year):
             raise ValueError("modo manual exige ao menos um ano de Selic e de IPCA")
         return self
+
+    def prazo_minimo_meses(self, tipo: ProductType, indexador: Indexer) -> int | None:
+        ipca = indexador == Indexer.IPCA_MAIS
+        if tipo == ProductType.LCI:
+            return self.prazo_min_meses_lci_ipca if ipca else self.prazo_min_meses_lci
+        if tipo == ProductType.LCA:
+            return self.prazo_min_meses_lca_ipca if ipca else self.prazo_min_meses_lca
+        if tipo == ProductType.LCD:
+            return self.prazo_min_meses_lcd
+        return None

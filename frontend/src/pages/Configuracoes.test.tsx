@@ -42,8 +42,13 @@ const settings: Settings = {
   manual_ipca_by_year: {},
   market_cache_ttl_hours: 6,
   fgc_limite: "250000",
-  carencia_min_meses_lci: 12,
-  carencia_min_meses_lca: 9,
+  prazo_min_meses_lci: 6,
+  prazo_min_meses_lci_ipca: 36,
+  prazo_min_meses_lca: 6,
+  prazo_min_meses_lca_ipca: 12,
+  prazo_min_meses_lcd: 12,
+  oferta_alerta_dias: 14,
+  oferta_expira_dias: 28,
 };
 
 function setup() {
@@ -310,4 +315,55 @@ test("IR de fundo de curto prazo é editável e enviado como fração", async ()
   const sent = mocked.settings.update.mock.calls[0][0];
   expect(sent.ir_fundo_curto_acima_180).toBe("0.21");
   expect(sent.ir_fundo_curto_ate_180).toBe("0.225");
+});
+
+test("prazos mínimos por indexação aparecem e salvar envia o novo valor", async () => {
+  setup();
+  expect(await screen.findByLabelText("LCI (meses)")).toHaveValue("6");
+  expect(screen.getByLabelText("LCI IPCA+ (meses)")).toHaveValue("36");
+  expect(screen.getByLabelText("LCA (meses)")).toHaveValue("6");
+  expect(screen.getByLabelText("LCA IPCA+ (meses)")).toHaveValue("12");
+  expect(screen.getByLabelText("LCD (meses)")).toHaveValue("12");
+  const campo = screen.getByLabelText("LCI IPCA+ (meses)");
+  await userEvent.clear(campo);
+  await userEvent.type(campo, "24");
+  await userEvent.click(salvar());
+  await waitFor(() => expect(mocked.settings.update).toHaveBeenCalled());
+  expect(mocked.settings.update.mock.calls[0][0]).toEqual({ ...settings, prazo_min_meses_lci_ipca: 24 });
+});
+
+test("LCD aparece entre os isentos de IR", async () => {
+  setup();
+  const ir = await screen.findByRole("group", { name: /IR/ });
+  expect(within(ir).getByLabelText("LCD")).toBeInTheDocument();
+});
+
+test("seção Ofertas mostra 14 e 28 e salva o novo valor", async () => {
+  setup();
+  expect(await screen.findByRole("heading", { name: "Ofertas" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Alertar após (dias)")).toHaveValue("14");
+  const expira = screen.getByLabelText("Tirar do ranking após (dias)");
+  expect(expira).toHaveValue("28");
+  await userEvent.clear(expira);
+  await userEvent.type(expira, "30");
+  await userEvent.click(salvar());
+  await waitFor(() => expect(mocked.settings.update).toHaveBeenCalled());
+  expect(mocked.settings.update.mock.calls[0][0]).toEqual({ ...settings, oferta_expira_dias: 30 });
+});
+
+test("alerta maior ou igual à expiração é recusado localmente e erro do servidor é exibido", async () => {
+  setup();
+  const alerta = await screen.findByLabelText("Alertar após (dias)");
+  await userEvent.clear(alerta);
+  await userEvent.type(alerta, "40");
+  expect(screen.getByText("O alerta deve vir antes da expiração")).toBeInTheDocument();
+  await userEvent.clear(alerta);
+  await userEvent.type(alerta, "10");
+  mocked.settings.update.mockRejectedValue(new ApiError(422, ["oferta_alerta_dias: o alerta de oferta antiga deve vir antes da expiração"]));
+  await userEvent.click(salvar());
+  const alert = await screen.findByRole("alert", { name: "Erros ao salvar" });
+  expect(within(alert).getByText("o alerta de oferta antiga deve vir antes da expiração")).toBeInTheDocument();
+  expect(within(alert).getByText("Alertar após (dias):")).toBeInTheDocument();
+  const grupo = screen.getByRole("heading", { name: "Ofertas" }).closest("section")!;
+  expect(within(grupo).getAllByText("o alerta de oferta antiga deve vir antes da expiração").length).toBeGreaterThan(0);
 });
