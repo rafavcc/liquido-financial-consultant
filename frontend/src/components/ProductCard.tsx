@@ -1,6 +1,6 @@
 import type { SimulationResult } from "../api/types";
 import { formatBRL, formatDate, formatPct, formatPctSigned, isNegativePct } from "../lib/format";
-import { indexLabel, isIsento, prazoSaidaLabel, tipoLabel } from "../lib/labels";
+import { alertasVisiveis, indexLabel, isIsento, prazoSaidaLabel, tipoLabel } from "../lib/labels";
 import type { ProductType } from "../api/types";
 import { AlertBadge } from "./AlertBadge";
 
@@ -127,9 +127,9 @@ export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "v
         )}
       </div>
 
-      {result.alertas.length > 0 && (
+      {alertasVisiveis(result.alertas).length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {result.alertas.map((a) => (
+          {alertasVisiveis(result.alertas).map((a) => (
             <AlertBadge key={a.code} alert={a} />
           ))}
         </div>

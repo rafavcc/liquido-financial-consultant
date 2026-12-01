@@ -122,3 +122,17 @@ test("FGC em verde quando coberto e em vermelho quando sem cobertura; Tesouro co
   expect(screen.getByTitle("Garantido pelo Tesouro Nacional")).toHaveTextContent("Tesouro");
   expect(screen.getByTitle("Garantido pelo Tesouro Nacional")).toHaveClass("text-pos");
 });
+
+test("alerta IMPORTADO_IA não aparece no card; os outros continuam", () => {
+  const r = { ...fixtureResult, alertas: [{ code: "IMPORTADO_IA" as const, message: "Importado por IA" }, { code: "PROJECAO" as const, message: "Depende de projeção" }] };
+  render(<ProductCard result={r} rank={1} />);
+  expect(screen.queryByText("Importado por IA")).toBeNull();
+  expect(screen.getByText(/Depende de projeção/)).toBeInTheDocument();
+});
+
+test("só com IMPORTADO_IA o card não renderiza bloco de alertas vazio", () => {
+  const r = { ...fixtureResult, alertas: [{ code: "IMPORTADO_IA" as const, message: "Importado por IA" }] };
+  const { container } = render(<ProductCard result={r} rank={1} />);
+  expect(screen.queryByText("Importado por IA")).toBeNull();
+  expect(container.querySelector("div.mt-3.flex.flex-wrap.gap-1\\.5")).toBeNull();
+});
