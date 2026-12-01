@@ -16,7 +16,7 @@ test("importa um print, vê o produto no comparador e corrige a falha", async ({
   await page.getByLabel("Preciso do dinheiro em").fill(DATA_ALVO);
   const card = page.locator("article").filter({ hasText: "CDB Alfa 2028" });
   await expect(card).toBeVisible();
-  await expect(card.getByText("Importado por IA")).toBeVisible();
+  await expect(card.getByText("Importado por IA")).toHaveCount(0);
 
   await nav.getByRole("link", { name: "Importar" }).click();
   const falhas = page.getByRole("region", { name: "Falhas" });

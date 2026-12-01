@@ -109,3 +109,18 @@ test("sem datas de oferta nem print, nada disso aparece", () => {
   expect(screen.queryByText(/Registrado em/)).toBeNull();
   expect(screen.queryByRole("link", { name: "Ver print" })).toBeNull();
 });
+
+test("detalhe esconde IMPORTADO_IA e mostra os outros alertas", () => {
+  const r = { ...fixtureDetail, alertas: [{ code: "IMPORTADO_IA" as const, message: "Importado por IA" }, { code: "PROJECAO" as const, message: "Depende de projeção do CDI" }] };
+  render(<ProductDetail result={r} mercado={mercado} open onOpenChange={() => {}} />);
+  const regiao = screen.getByRole("region", { name: "Alertas" });
+  expect(within(regiao).getByText("Depende de projeção do CDI")).toBeInTheDocument();
+  expect(screen.queryByText("Importado por IA")).toBeNull();
+});
+
+test("só com IMPORTADO_IA o detalhe não tem região Alertas e Ver print continua", () => {
+  const r = { ...fixtureDetail, alertas: [{ code: "IMPORTADO_IA" as const, message: "Importado por IA" }], product: { ...fixtureDetail.product, origem: "IA" as const, print_id: "pp1" } };
+  render(<ProductDetail result={r} mercado={mercado} open onOpenChange={() => {}} />);
+  expect(screen.queryByRole("region", { name: "Alertas" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Ver print" })).toBeInTheDocument();
+});

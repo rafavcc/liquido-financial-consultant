@@ -17,10 +17,21 @@ function domina(a: SimulationResult, b: SimulationResult): boolean {
 
 /** Ids dominados dentro da lista recebida (que deve ser a lista visível, já filtrada). */
 export function dominados(list: SimulationResult[]): Set<string> {
+  return new Set(dominantes(list).keys());
+}
+
+/**
+ * Para cada produto dominado, os dominantes de maior taxa líquida exata (na ordem de `list`).
+ * Prazo e nome não desempatam. Passe a lista visível, já ordenada e filtrada.
+ */
+export function dominantes(list: SimulationResult[]): Map<string, SimulationResult[]> {
   const cands = list.filter(comparavel);
-  const out = new Set<string>();
+  const out = new Map<string, SimulationResult[]>();
   for (const b of cands) {
-    if (cands.some((a) => a !== b && domina(a, b))) out.add(b.product.id);
+    const doms = cands.filter((a) => a !== b && domina(a, b));
+    if (doms.length === 0) continue;
+    const max = Math.max(...doms.map((a) => num(a.taxa_liquida_aa)));
+    out.set(b.product.id, doms.filter((a) => num(a.taxa_liquida_aa) === max));
   }
   return out;
 }

@@ -1,4 +1,4 @@
-import type { AlertCode, Horizonte, Indexer, ProductData, ProductType, SimulationResult } from "../api/types";
+import type { Alert, AlertCode, Horizonte, Indexer, ProductData, ProductType, SimulationResult } from "../api/types";
 import { formatDate, formatPct } from "./format";
 import type { Ordenacao } from "./ordering";
 
@@ -74,6 +74,9 @@ export const ALERT_META: Record<AlertCode, { icon: string; text: string; tone: A
   IMPORTADO_IA: { icon: "🤖", text: "Importado por IA", tone: "off" },
   ERRO_CALCULO: { icon: "⚠️", text: "Erro de cálculo", tone: "neg" },
 };
+
+/** Alertas que a UI mostra: IMPORTADO_IA segue na API, mas não é exibido. */
+export const alertasVisiveis = (alertas: Alert[]): Alert[] => alertas.filter((a) => a.code !== "IMPORTADO_IA");
 
 export const ORDENACOES: { id: Ordenacao; label: string }[] = [
   { id: "VALOR_LIQUIDO", label: "Valor líquido" },

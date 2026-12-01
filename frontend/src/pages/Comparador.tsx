@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { Horizonte, ProductType, SimulationResult } from "../api/types";
 import { EMPTY_FILTERS, Filters, type FilterState } from "../components/Filters";
@@ -9,10 +9,11 @@ import { SortSelect } from "../components/SortSelect";
 import { MarketStrip } from "../components/MarketStrip";
 import { ProductCard } from "../components/ProductCard";
 import { ProductDetail } from "../components/ProductDetail";
+import { TiedDialog } from "../components/TiedDialog";
 import { SectionHeader } from "../components/SectionHeader";
 import { formatDate, maskBRL } from "../lib/format";
 import { HORIZONTES, ISENTOS_PADRAO, isIsento, ORDENACOES, tipoGrupo } from "../lib/labels";
-import { dominados, ordenar, type Ordenacao } from "../lib/ordering";
+import { dominantes, ordenar, type Ordenacao } from "../lib/ordering";
 import { parseBRL } from "../lib/parse";
 import { readStore, writeStore } from "../lib/storage";
 import { useDebounced } from "../lib/useDebounced";
@@ -66,6 +67,31 @@ export function Comparador() {
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [showOff, setShowOff] = useState(false);
   const [selected, setSelected] = useState<SimulationResult | null>(null);
+
+  const [destacadoId, setDestacadoId] = useState<string | null>(null);
+  const [empatados, setEmpatados] = useState<SimulationResult[] | null>(null);
+  const destaqueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (destaqueTimer.current) clearTimeout(destaqueTimer.current);
+  }, []);
+
+  const irAte = useCallback((r: SimulationResult) => {
+    const el = document.getElementById("card-" + r.product.id);
+    if (!el) return; // lista mudou desde que o selo/popup foi montado
+    const reduzido = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    el.scrollIntoView({ block: "center", behavior: reduzido ? "auto" : "smooth" });
+    el.querySelector<HTMLElement>("h3 button")?.focus({ preventScroll: true });
+    setDestacadoId(r.product.id);
+    if (destaqueTimer.current) clearTimeout(destaqueTimer.current);
+    destaqueTimer.current = setTimeout(() => {
+      setDestacadoId(null);
+      destaqueTimer.current = null;
+    }, 2000);
+  }, []);
+  const irParaDominante = useCallback(
+    (d: SimulationResult[]) => (d.length === 1 ? irAte(d[0]) : setEmpatados(d)),
+    [irAte],
+  );
 
   const hoje = isoDate(new Date());
   const amanha = isoDate(addDays(new Date(), 1));
@@ -133,7 +159,8 @@ export function Comparador() {
   const { verdes, vermelhos, cinzas } = useMemo(() => {
     const secao = (list: SimulationResult[] | undefined) => {
       const filtrada = applyFilters(list ?? [], filters, isentos);
-      return { dom: dominados(filtrada), lista: ordenar(filtrada, ordenacao) };
+      const lista = ordenar(filtrada, ordenacao);
+      return { dom: dominantes(lista), lista };
     };
     return { verdes: secao(data?.vence_ate_data), vermelhos: secao(data?.vence_depois), cinzas: secao(data?.indisponiveis) };
   }, [data, filters, isentos, ordenacao]);
@@ -211,7 +238,7 @@ export function Comparador() {
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
                   {verdes.lista.map((r, i) => (
-                    <ProductCard key={r.product.id} result={r} rank={i + 1} destaque="taxa" dominado={verdes.dom.has(r.product.id)} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
+                    <ProductCard key={r.product.id} result={r} rank={i + 1} destaque="taxa" dominantes={verdes.dom.get(r.product.id)} onDominantes={irParaDominante} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
                   ))}
                 </div>
               )}
@@ -229,7 +256,7 @@ export function Comparador() {
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {verdes.lista.map((r, i) => (
-                  <ProductCard key={r.product.id} result={r} rank={i + 1} dominado={verdes.dom.has(r.product.id)} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
+                  <ProductCard key={r.product.id} result={r} rank={i + 1} dominantes={verdes.dom.get(r.product.id)} onDominantes={irParaDominante} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
                 ))}
               </div>
             )}
@@ -249,7 +276,7 @@ export function Comparador() {
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {vermelhos.lista.map((r) => (
-                  <ProductCard key={r.product.id} result={r} dominado={vermelhos.dom.has(r.product.id)} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
+                  <ProductCard key={r.product.id} result={r} dominantes={vermelhos.dom.get(r.product.id)} onDominantes={irParaDominante} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
                 ))}
               </div>
             )}
@@ -277,7 +304,7 @@ export function Comparador() {
               {showOff && (
                 <div className="grid gap-3 md:grid-cols-2">
                   {cinzas.lista.map((r) => (
-                    <ProductCard key={r.product.id} result={r} dominado={false} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
+                    <ProductCard key={r.product.id} result={r} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
                   ))}
                 </div>
               )}
@@ -285,6 +312,8 @@ export function Comparador() {
           )}
         </div>
       )}
+
+      <TiedDialog items={empatados} hoje={hoje} onPick={irAte} onCancel={() => setEmpatados(null)} />
 
       {selected && mercado && (
         <ProductDetail

@@ -4,7 +4,7 @@ import type { MarketSummary, ProductType, SimulationResult } from "../api/types"
 import { subtractMoney } from "../lib/money";
 import { printUrl } from "../api/client";
 import { diasDesde, formatBRL, formatDate, formatPct, idadeLabel, formatPctSigned, isNegativePct } from "../lib/format";
-import { ALERT_META, indexLabel, isIsento, resgateLabel, tipoLabel } from "../lib/labels";
+import { ALERT_META, alertasVisiveis, indexLabel, isIsento, resgateLabel, tipoLabel } from "../lib/labels";
 import { TONE } from "./AlertBadge";
 
 // recharts é pesado: carregado só quando o detalhe é aberto
@@ -174,11 +174,11 @@ export function ProductDetail({ result: r, mercado, isentoTypes, open, onOpenCha
               <p className="rounded-xl border border-dashed border-line px-4 py-5 text-sm text-muted">{motivo}</p>
             )}
 
-            {r.alertas.length > 0 && (
+            {alertasVisiveis(r.alertas).length > 0 && (
               <section aria-label="Alertas">
                 <H>Alertas</H>
                 <ul className="space-y-2">
-                  {r.alertas.map((a) => {
+                  {alertasVisiveis(r.alertas).map((a) => {
                     const meta = ALERT_META[a.code] ?? FALLBACK_META;
                     return (
                       <li key={a.code} className={`flex items-start gap-2 rounded-xl px-3 py-2 text-sm ${TONE[meta.tone]}`}>
