@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Comparador } from "./Comparador";
 import { api } from "../api/client";
@@ -92,9 +92,81 @@ test("1 ano mostra a data resolvida pelo backend", async () => {
 test("selo de dominado respeita o filtro", async () => {
   mocked.simulate.mockResolvedValue({ ...fixtureResponse, vence_ate_data: [cdb, lci] });
   setup();
-  expect(await screen.findByText("Há opção melhor e mais curta")).toBeInTheDocument();
+  expect(await screen.findByText("Há opção melhor: CDB Dominante →")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Só isentos" }));
-  expect(screen.queryByText("Há opção melhor e mais curta")).toBeNull();
+  expect(screen.queryByText(/Há opção melhor/)).toBeNull();
+});
+
+describe("selo clicável", () => {
+  let scroll: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll as unknown as typeof Element.prototype.scrollIntoView;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const fake = () => vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const card = () => document.getElementById("card-cdb-dom")!;
+
+  test("um dominante: rola, destaca por 2 s e não abre dialog", async () => {
+    mocked.simulate.mockResolvedValue({ ...fixtureResponse, vence_ate_data: [cdb, lci] });
+    fake();
+    setup();
+    await user().click(await screen.findByRole("button", { name: "Há opção melhor: CDB Dominante →" }));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(card());
+    expect(card()).toHaveAttribute("data-destacado", "true");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await tick(2100);
+    expect(card()).not.toHaveAttribute("data-destacado");
+  });
+
+  test("segundo clique antes dos 2 s: o timer antigo não apaga o destaque novo", async () => {
+    mocked.simulate.mockResolvedValue({ ...fixtureResponse, vence_ate_data: [cdb, lci] });
+    fake();
+    setup();
+    const u = user();
+    const selo = await screen.findByRole("button", { name: "Há opção melhor: CDB Dominante →" });
+    await u.click(selo);
+    await tick(1500);
+    await u.click(selo);
+    await tick(1000); // 2,5 s do início
+    expect(card()).toHaveAttribute("data-destacado", "true");
+    await tick(1000); // 3,5 s do início
+    expect(card()).not.toHaveAttribute("data-destacado");
+  });
+
+  const empate = () => {
+    const a = mk("a-emp", "CDB Empate A", "0.13"), b = mk("b-emp", "CDB Empate B", "0.13");
+    mocked.simulate.mockResolvedValue({ ...fixtureResponse, vence_ate_data: [a, b, lci] });
+  };
+
+  test("empate: dialog lista os nomes; escolher rola e deixa o foco no card escolhido", async () => {
+    empate();
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Há 2 opções melhores →" }));
+    const dlg = await screen.findByRole("dialog", { name: "Opções melhores" });
+    expect(within(dlg).getByText("CDB Empate A")).toBeInTheDocument();
+    await userEvent.click(within(dlg).getByRole("button", { name: /CDB Empate B/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    expect(scroll.mock.contexts[0]).toBe(document.getElementById("card-b-emp"));
+    expect(document.getElementById("card-b-emp")).toHaveAttribute("data-destacado", "true");
+    expect(screen.getByRole("button", { name: "CDB Empate B" })).toHaveFocus();
+  });
+
+  test("empate: Esc fecha sem rolar", async () => {
+    empate();
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Há 2 opções melhores →" }));
+    await screen.findByRole("dialog", { name: "Opções melhores" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(scroll).not.toHaveBeenCalled();
+  });
 });
 
 test("localStorage inválido cai no padrão", async () => {

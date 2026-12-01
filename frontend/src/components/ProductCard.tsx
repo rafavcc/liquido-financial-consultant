@@ -11,7 +11,11 @@ interface Props {
   /** Tipos isentos de IR (vem de /settings); sem ele usa a lista padrão. */
   isentoTypes?: ProductType[];
   destaque?: "valor" | "taxa";
-  dominado?: boolean;
+  /** Produtos que dominam este (maior taxa); vazio ou ausente = sem selo. */
+  dominantes?: SimulationResult[];
+  onDominantes?: (d: SimulationResult[]) => void;
+  /** Destaque temporário depois de chegar aqui pelo selo de outro card. */
+  destacado?: boolean;
   /** Data de hoje (ISO); padrão: hoje local. */
   hoje?: string;
 }
@@ -28,7 +32,7 @@ const Chip = ({ children, className = "", title }: { children: React.ReactNode; 
   </span>
 );
 
-export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "valor", dominado = false, hoje }: Props) {
+export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "valor", dominantes, onDominantes, destacado = false, hoje }: Props) {
   const p = result.product;
   const late = result.secao === "VENCE_DEPOIS";
   const off = result.secao === "INDISPONIVEL";
@@ -40,7 +44,9 @@ export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "v
 
   return (
     <article
-      className={`relative block w-full overflow-hidden rounded-2xl border bg-surface p-4 text-left shadow-card transition
+      id={"card-" + p.id}
+      data-destacado={destacado ? "true" : undefined}
+      className={`${destacado ? "ring-2 ring-accent " : ""}relative block w-full overflow-hidden rounded-2xl border bg-surface p-4 text-left shadow-card transition
         before:absolute before:inset-y-0 before:left-0 before:w-1 before:content-[''] ${stripe} ${border}
         ${off ? "opacity-80" : ""} hover:shadow-md focus-within:ring-2 focus-within:ring-accent`}
     >
@@ -89,7 +95,19 @@ export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "v
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
         <Chip className="bg-subtle text-ink">{indexLabel(p.indexador, p.taxa)}</Chip>
         {prazo && <span className="text-muted">{prazo}</span>}
-        {dominado && <Chip className="bg-warn-bg text-warn">Há opção melhor e mais curta</Chip>}
+        {dominantes && dominantes.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onDominantes?.(dominantes)}
+            className="relative z-10 inline-flex max-w-full items-center rounded-md bg-warn-bg px-1.5 py-0.5 text-[11px] font-medium leading-4 text-warn hover:opacity-80"
+          >
+            <span className="truncate">
+              {dominantes.length === 1
+                ? `Há opção melhor: ${dominantes[0].product.nome} →`
+                : `Há ${dominantes.length} opções melhores →`}
+            </span>
+          </button>
+        )}
         {/* "Preso até"/"Venda antes de" já trazem a data do vencimento: não repetir. */}
         {p.data_vencimento && !prazo?.includes(formatDate(p.data_vencimento)) && (
           <span className="text-muted">Vence {formatDate(p.data_vencimento)}</span>

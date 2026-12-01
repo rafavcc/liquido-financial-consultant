@@ -63,10 +63,34 @@ test("destaque taxa mostra taxa grande, valor e data de saída", () => {
   expect(screen.getByText("R$ 71.840,10 em 16/11/2028")).toBeInTheDocument();
 });
 
-test("dominado mostra o selo e o prazo de saída aparece", () => {
-  render(<ProductCard result={fixtureResult} dominado hoje="2026-11-24" />);
-  expect(screen.getByText("Há opção melhor e mais curta")).toBeInTheDocument();
+test("selo de dominado com um dominante chama onDominantes e não onSelect", async () => {
+  const dom = { ...fixtureResult, product: { ...fixtureResult.product, id: "x", nome: "CDB Melhor" } };
+  const onSelect = vi.fn(), onDominantes = vi.fn();
+  render(<ProductCard result={fixtureResult} dominantes={[dom]} onDominantes={onDominantes} onSelect={onSelect} hoje="2026-11-24" />);
+  await userEvent.click(screen.getByRole("button", { name: "Há opção melhor: CDB Melhor →" }));
+  expect(onDominantes).toHaveBeenCalledWith([dom]);
+  expect(onSelect).not.toHaveBeenCalled();
   expect(screen.getByText("Preso até 15/11/2028")).toBeInTheDocument();
+});
+
+test("selo com empate mostra a contagem", () => {
+  const d = (id: string) => ({ ...fixtureResult, product: { ...fixtureResult.product, id, nome: id } });
+  render(<ProductCard result={fixtureResult} dominantes={[d("a"), d("b")]} />);
+  expect(screen.getByRole("button", { name: "Há 2 opções melhores →" })).toBeInTheDocument();
+});
+
+test("sem dominantes (ausente ou vazio) não há selo", () => {
+  const { rerender } = render(<ProductCard result={fixtureResult} />);
+  expect(screen.queryByText(/opç/)).toBeNull();
+  rerender(<ProductCard result={fixtureResult} dominantes={[]} />);
+  expect(screen.queryByText(/opç/)).toBeNull();
+});
+
+test("destacado marca o card e id é card-<id>", () => {
+  const { container } = render(<ProductCard result={fixtureResult} destacado />);
+  const art = container.querySelector("article")!;
+  expect(art).toHaveAttribute("id", "card-exemplo-01");
+  expect(art).toHaveAttribute("data-destacado", "true");
 });
 
 test("não repete o vencimento quando o prazo de saída já mostra a mesma data", () => {

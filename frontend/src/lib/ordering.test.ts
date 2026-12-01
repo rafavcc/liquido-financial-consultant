@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Coverage, SimulationResult } from "../api/types";
 import { fixtureResult } from "../test/fixtures";
-import { dominados, ordenar } from "./ordering";
+import { dominados, dominantes, ordenar } from "./ordering";
 
 interface Opts {
   taxa?: string | null;
@@ -71,4 +71,11 @@ test("custo-benefício: nulos vão para o fim do bloco resgatável", () => {
   const a = r("A", { taxa: "0.128", prazo: 730 }), nulo = r("nulo", { taxa: "0.10", prazo: null });
   const b = r("B", { taxa: "0.125", prazo: 1460 });
   expect(ordenar([a, nulo, b], "CUSTO_BENEFICIO").map((x) => x.product.id)).toEqual(["A", "B", "nulo"]);
+});
+
+test("dominantes: só os de maior taxa, na ordem da lista; prazo não desempata", () => {
+  const z = r("Z", { taxa: "0.13", prazo: 400 }), a = r("A", { taxa: "0.13", prazo: 300 });
+  const m = r("M", { taxa: "0.12", prazo: 100 }), b = r("B", { taxa: "0.11", prazo: 500 });
+  expect(dominantes([z, m, b, a]).get("B")!.map((x) => x.product.id)).toEqual(["Z", "A"]);
+  expect(dominantes([b]).size).toBe(0);
 });
