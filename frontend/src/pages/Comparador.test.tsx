@@ -124,6 +124,40 @@ describe("selo clicável", () => {
     expect(card()).not.toHaveAttribute("data-destacado");
   });
 
+  test("um dominante: o foco vai para o botão do nome dele", async () => {
+    mocked.simulate.mockResolvedValue({ ...fixtureResponse, vence_ate_data: [cdb, lci] });
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Há opção melhor: CDB Dominante →" }));
+    expect(screen.getByRole("button", { name: "CDB Dominante" })).toHaveFocus();
+  });
+
+  describe("rolagem e movimento reduzido", () => {
+    const original = window.matchMedia;
+    afterEach(() => {
+      window.matchMedia = original;
+    });
+    const stub = (matches: boolean) => {
+      window.matchMedia = vi.fn().mockReturnValue({ matches }) as unknown as typeof window.matchMedia;
+    };
+    const clicar = async () => {
+      mocked.simulate.mockResolvedValue({ ...fixtureResponse, vence_ate_data: [cdb, lci] });
+      setup();
+      await userEvent.click(await screen.findByRole("button", { name: "Há opção melhor: CDB Dominante →" }));
+    };
+
+    test("com prefers-reduced-motion a rolagem é instantânea (auto)", async () => {
+      stub(true);
+      await clicar();
+      expect(scroll).toHaveBeenCalledWith({ block: "center", behavior: "auto" });
+    });
+
+    test("sem prefers-reduced-motion a rolagem é suave (smooth)", async () => {
+      stub(false);
+      await clicar();
+      expect(scroll).toHaveBeenCalledWith({ block: "center", behavior: "smooth" });
+    });
+  });
+
   test("segundo clique antes dos 2 s: o timer antigo não apaga o destaque novo", async () => {
     mocked.simulate.mockResolvedValue({ ...fixtureResponse, vence_ate_data: [cdb, lci] });
     fake();
@@ -156,6 +190,20 @@ describe("selo clicável", () => {
     expect(scroll.mock.contexts[0]).toBe(document.getElementById("card-b-emp"));
     expect(document.getElementById("card-b-emp")).toHaveAttribute("data-destacado", "true");
     expect(screen.getByRole("button", { name: "CDB Empate B" })).toHaveFocus();
+  });
+
+  test("empate: o popup lista os nomes na ordem da lista na tela, não na alfabética", async () => {
+    // B paga mais em valor líquido (mesma taxa), então fica antes de A na tela.
+    const a = { ...mk("a-emp", "CDB Empate A", "0.13"), valor_liquido: "56500" };
+    const b = { ...mk("b-emp", "CDB Empate B", "0.13"), valor_liquido: "56600" };
+    mocked.simulate.mockResolvedValue({ ...fixtureResponse, vence_ate_data: [a, b, lci] });
+    setup();
+    const naTela = (await screen.findAllByRole("article")).map((x) => x.querySelector("h3")?.textContent);
+    expect(naTela.indexOf("CDB Empate B")).toBeLessThan(naTela.indexOf("CDB Empate A"));
+    await userEvent.click(await screen.findByRole("button", { name: "Há 2 opções melhores →" }));
+    const dlg = await screen.findByRole("dialog", { name: "Opções melhores" });
+    const nomes = within(dlg).getAllByRole("button").map((x) => x.querySelector("span")?.textContent).filter(Boolean);
+    expect(nomes).toEqual(["CDB Empate B", "CDB Empate A"]);
   });
 
   test("empate: Esc fecha sem rolar", async () => {
