@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
+
+from app.api import validation_messages
 
 from app.data.imports_repo import ImportBatch, ImportFailure, ImportItem
 from app.deps import Container, get_container
@@ -77,8 +79,12 @@ def _service(c: Container) -> ImportService:
 def status(c: Container = Depends(get_container)) -> ImportStatus:
     if c.llm is None:
         return ImportStatus(configurado=False, alcancavel=None, modelo=None)
-    aviso = MULTI_MODEL_AVISO if c.llm.multi_model_enabled() is True else None
-    return ImportStatus(configurado=True, alcancavel=c.llm.ping(), modelo=c.llm_model, aviso=aviso)
+    lido = c.llm.status()
+    if lido is None:  # uma leitura está em andamento: o servidor responde e não se faz outra chamada
+        return ImportStatus(configurado=True, alcancavel=True, modelo=c.llm_model)
+    alcancavel, multi = lido
+    aviso = MULTI_MODEL_AVISO if multi is True else None
+    return ImportStatus(configurado=True, alcancavel=alcancavel, modelo=c.llm_model, aviso=aviso)
 
 
 @router.post("/imports", status_code=201)
@@ -128,6 +134,8 @@ def resolve_failure(failure_id: str, data: ProductData, c: Container = Depends(g
         return c.imports.resolve_failure(failure_id, data)
     except KeyError:
         raise HTTPException(404, "Falha não encontrada")
+    except ValidationError as exc:  # é ValueError: precisa vir antes
+        raise HTTPException(422, validation_messages(exc)) from exc
     except ValueError as exc:
         arg = exc.args[0] if exc.args else "Conflito"
         raise HTTPException(422 if isinstance(arg, list) else 409, arg) from exc

@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from app.domain.settings import Settings
 from app.imports.eval import compare, expected_fields_from
 
@@ -56,7 +58,7 @@ def test_main_aborts_whole_run_on_multi_model(tmp_path, monkeypatch, capsys):
     for n in ("a.png", "b.png"):
         (tmp_path / n).write_bytes(b"\x89PNG\r\n\x1a\n" + n.encode())
     monkeypatch.setenv("LLM_BASE_URL", "http://llm/v1")
-    monkeypatch.setenv("CASA_LLM_MODEL", "m")
+    monkeypatch.setenv("CASA_LLM_MODEL", "unsloth/Qwen3.5-9B-GGUF")
     seen = []
 
     def handler(request):
@@ -70,3 +72,27 @@ def test_main_aborts_whole_run_on_multi_model(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert MULTI_MODEL_AVISO in out and "b.png" not in out
     assert seen == ["/api/settings/multi-model"]
+
+
+def test_main_refuses_while_import_queue_is_busy(tmp_path, monkeypatch, capsys):
+    import httpx
+
+    from app.data import db
+    from app.data.imports_repo import ImportRepository, PrintStore
+    from app.imports import eval as ev
+
+    (tmp_path / "a.png").write_bytes(b"\x89PNG\r\n\x1a\na")
+    dbfile = tmp_path / "liquido.db"
+    conn = db.connect(dbfile)
+    repo = ImportRepository(conn)
+    pid = PrintStore(tmp_path / "prints", conn).save(b"\x89PNG\r\n\x1a\nz", "image/png")
+    item = repo.add_item(repo.create_batch(), pid, "z.png")
+    repo.set_status(item, "LENDO")
+    conn.close()
+    monkeypatch.setenv("LIQUIDO_DB", str(dbfile))
+    monkeypatch.setenv("LLM_BASE_URL", "http://llm/v1")
+    monkeypatch.setenv("CASA_LLM_MODEL", "unsloth/Qwen3.5-9B-GGUF")
+    monkeypatch.setattr(ev.httpx, "Client", lambda *a, **k: pytest.fail("chamou o Studio com a fila ocupada"))
+    monkeypatch.setattr(ev, "BACKEND_DIR", tmp_path)
+    assert ev.main([str(tmp_path)]) == 1
+    assert "worker" in capsys.readouterr().out

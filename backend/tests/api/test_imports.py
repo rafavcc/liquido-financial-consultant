@@ -222,3 +222,36 @@ def test_instance_without_llm_does_not_requeue_reading_items(tmp_path, monkeypat
     create_app(path, fetchers=FixtureFetchers(FIXTURES), today_fn=lambda: TODAY)
     conn = db.connect(path)
     assert [i.status for i in ImportRepository(conn).get_batch(batch).itens] == ["LENDO"]
+
+
+def test_resolve_failure_unexpected_validation_error_is_422(client, monkeypatch):
+    from pydantic import BaseModel
+
+    class M(BaseModel):
+        x: int
+
+    def boom(failure_id, data):
+        M.model_validate({"x": "nao"})
+
+    c, app = client
+    _, fid = _upload_with_failure(c, app)
+    monkeypatch.setattr(app.state.container.imports, "resolve_failure", boom)
+    ok = {
+        "tipo": "CDB", "nome": "CDB Teste", "emissor": "Banco X", "plataforma": "XP",
+        "data_vencimento": "2030-01-01", "indexador": "PRE", "taxa": "0.13",
+        "liquidez": "NO_VENCIMENTO", "valor_minimo": "1000",
+    }
+    r = c.post(f"/api/imports/failures/{fid}/resolve", json=ok)
+    assert r.status_code == 422
+    detail = r.json()["detail"]
+    assert isinstance(detail, list) and detail and all(isinstance(m, str) for m in detail)
+
+
+def test_status_does_not_call_studio_while_reading(client, monkeypatch):
+    test_client, app = client
+    llm = app.state.container.llm
+    monkeypatch.setattr(llm, "status", lambda: None)  # uma leitura está em andamento
+    monkeypatch.setattr(llm, "ping", lambda: pytest.fail("chamou o Studio durante a leitura"))
+    assert test_client.get("/api/imports/status").json() == {
+        "configurado": True, "alcancavel": True, "modelo": "fixtures", "aviso": None,
+    }

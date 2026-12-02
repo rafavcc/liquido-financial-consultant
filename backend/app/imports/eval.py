@@ -3,11 +3,16 @@
 Para cada imagem da pasta chama o LLM, grava a resposta em `backend/calibration/respostas/<nome>.json`,
 interpreta e, se houver `<nome>.esperado.json` (lista de ofertas com tipo, emissor, taxa, vencimento,
 valor_minimo), imprime os acertos por campo. Nunca grava no banco.
+
+Uma chamada ao Studio de cada vez (CLAUDE.md regra 9): recusa rodar enquanto a fila de importação tem item
+lendo ou na fila. Espere a fila esvaziar ou pare o worker (`sudo systemctl stop liquido`) antes.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import sqlite3
 import sys
 from datetime import date
 from decimal import Decimal
@@ -94,10 +99,30 @@ def compare(expected: list[dict[str, str]], got: list[dict[str, str]]) -> dict[s
     return {f: (a, t) for f, (a, t) in result.items()}
 
 
+def busy_items() -> int:
+    """Itens LENDO ou NA_FILA no banco do app (o worker vai chamar o Studio); 0 sem banco."""
+    db_path = Path(os.environ.get("LIQUIDO_DB", BACKEND_DIR / "data" / "liquido.db"))
+    if not db_path.is_file():
+        return 0
+    conn = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)
+    try:
+        return conn.execute(
+            "SELECT COUNT(*) FROM import_items WHERE status IN ('LENDO', 'NA_FILA')"
+        ).fetchone()[0]
+    except sqlite3.OperationalError:  # banco sem a tabela de importação
+        return 0
+    finally:
+        conn.close()
+
+
 def main(argv: list[str]) -> int:
     folder = Path(argv[0]) if argv else DEFAULT_DIR
     if not folder.is_dir():
         print(f"Pasta de calibração não encontrada: {folder}")
+        return 1
+    if (n := busy_items()) > 0:
+        print(f"{n} print(s) na fila de importação: o worker vai chamar o Studio. Espere terminar ou pare o "
+              "worker (sudo systemctl stop liquido) antes de avaliar.")
         return 1
     cfg = LlmConfig.from_env()
     if cfg is None:
