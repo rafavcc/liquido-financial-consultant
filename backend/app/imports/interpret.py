@@ -161,6 +161,9 @@ def interpret_offer(
             carencia = parse_carencia(raw.carencia, today)
         except ValueError:
             erros.append(f"Carência não reconhecida: {raw.carencia}")
+    if liquidez == Liquidity.DIARIA and carencia is not None and carencia > today:
+        # "Diária" com carência no print: o dinheiro só sai depois dela
+        liquidez = Liquidity.DIARIA_APOS_CARENCIA
 
     minimo = parse_money(raw.aplicacao_minima) if raw.aplicacao_minima else None
     minimo_desconhecido = minimo is None
