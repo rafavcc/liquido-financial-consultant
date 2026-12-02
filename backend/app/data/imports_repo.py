@@ -58,8 +58,12 @@ class PrintStore:
 
     def save(self, content: bytes, mime: str) -> str:
         sha = hashlib.sha256(content).hexdigest()
-        row = self._conn.execute("SELECT id FROM prints WHERE sha256 = ?", (sha,)).fetchone()
+        row = self._conn.execute("SELECT id, caminho FROM prints WHERE sha256 = ?", (sha,)).fetchone()
         if row:
+            existing = Path(row[1])
+            if not existing.is_file():  # o arquivo sumiu do disco (limpeza, reinstalação): regrava
+                existing.parent.mkdir(parents=True, exist_ok=True)
+                existing.write_bytes(content)
             return row[0]
         self._dir.mkdir(parents=True, exist_ok=True)
         file = self._dir / f"{sha}.{_EXT[mime]}"

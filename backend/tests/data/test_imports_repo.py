@@ -47,3 +47,12 @@ def test_failures_roundtrip(tmp_path):
     repo.set_failure_status(f, "DESCARTADA")
     assert repo.list_failures("ABERTA") == []
     assert [x.id for x in repo.list_failures("DESCARTADA")] == [f]
+
+
+def test_print_store_rewrites_missing_file_on_reupload(tmp_path):
+    _, _, prints = _repo(tmp_path)
+    pid = prints.save(b"\x89PNG\r\n\x1a\nabc", "image/png")
+    path, _ = prints.path(pid)
+    path.unlink()
+    assert prints.save(b"\x89PNG\r\n\x1a\nabc", "image/png") == pid
+    assert path.read_bytes() == b"\x89PNG\r\n\x1a\nabc"
