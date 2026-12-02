@@ -1,6 +1,6 @@
 import type { SimulationResult } from "../api/types";
 import { formatBRL, formatDate, formatPct, formatPctSigned, isNegativePct } from "../lib/format";
-import { alertasVisiveis, indexLabel, isIsento, prazoSaidaLabel, tipoLabel } from "../lib/labels";
+import { alertasVisiveis, indexLabel, isIsento, prazoSaidaLabel, resgateLabel, tipoLabel } from "../lib/labels";
 import type { ProductType } from "../api/types";
 import { AlertBadge } from "./AlertBadge";
 
@@ -36,7 +36,8 @@ export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "v
   const p = result.product;
   const late = result.secao === "VENCE_DEPOIS";
   const off = result.secao === "INDISPONIVEL";
-  const prazo = prazoSaidaLabel(result, hoje ?? hojeIso());
+  // sem prazo calculado (ex.: indisponível) o fundo ainda mostra o D+N do cadastro
+  const prazo = prazoSaidaLabel(result, hoje ?? hojeIso()) ?? resgateLabel(p);
   const porTaxa = destaque === "taxa" && result.taxa_liquida_aa !== null;
 
   const border = late ? "border-neg/40 hover:border-neg" : off ? "border-line" : "border-line hover:border-accent";
