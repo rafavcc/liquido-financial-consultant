@@ -197,6 +197,9 @@ class ImportService:
             update: dict = {"data_registro": self._today(), "print_id": data.print_id}
             if data.disponivel_ate is not None:
                 update["disponivel_ate"] = data.disponivel_ate
+            elif found.disponivel_ate is not None and found.disponivel_ate < self._today():
+                # prazo vencido e o print novo não traz outro: a renovação traz a oferta de volta (spec §7.2)
+                update["disponivel_ate"] = None
             if not minimo_desconhecido and found.valor_minimo == 0 and data.valor_minimo > 0:
                 # 0 é "mínimo desconhecido" (o modelo não leu): preenche quando um print traz o valor
                 update["valor_minimo"] = data.valor_minimo
@@ -235,7 +238,8 @@ class ImportService:
             item = self._repo.get_item(failure.item_id)
             batch = self._repo.get_batch(item.batch_id) if item else None
             batch_prints = {i.print_id for i in batch.itens} if batch else set()
-            self.upsert_offer(data, batch_prints)
+            # mínimo 0 no formulário é "não informado": nunca rebaixa um mínimo real (spec §6)
+            self.upsert_offer(data, batch_prints, minimo_desconhecido=data.valor_minimo == 0)
             self._repo.set_failure_status(failure_id, "RESOLVIDA")
             return data
 

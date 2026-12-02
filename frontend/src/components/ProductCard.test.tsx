@@ -136,3 +136,12 @@ test("só com IMPORTADO_IA o card não renderiza bloco de alertas vazio", () => 
   expect(screen.queryByText("Importado por IA")).toBeNull();
   expect(container.querySelector("div.mt-3.flex.flex-wrap.gap-1\\.5")).toBeNull();
 });
+
+test("fundo indisponível (sem prazo de saída calculado) ainda mostra o D+N", () => {
+  const fundo = {
+    ...fixtureResult, secao: "INDISPONIVEL" as const, prazo_saida_dias: null,
+    product: { ...fixtureResult.product, tipo: "FUNDO_RF" as const, prazo_resgate_dias: 30 },
+  };
+  render(<ProductCard result={fundo} />);
+  expect(screen.getByText("D+30")).toBeInTheDocument();
+});

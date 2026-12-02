@@ -236,3 +236,15 @@ def test_unrecognized_minimum_says_so_and_is_flagged_unknown():
 def test_ultravioleta_title_is_not_an_issuer():
     r = interpret_offer(raw_ok(emissor=None, nome_exibido="CDB Ultravioleta"), "Nubank", Settings(), T)
     assert isinstance(r, Failed) and "Emissor não visível" in r.erros
+
+
+def test_daily_with_future_carencia_becomes_daily_after_carencia():
+    r = interpret_offer(raw_ok(liquidez="Diária", carencia="90 dias"), "BTG", Settings(), T)
+    assert isinstance(r, Created)
+    assert r.data.liquidez == Liquidity.DIARIA_APOS_CARENCIA
+    assert r.data.data_carencia == date(2027, 2, 21)
+
+
+def test_daily_with_past_carencia_stays_daily():
+    r = interpret_offer(raw_ok(liquidez="Diária", carencia="01/11/2026"), "BTG", Settings(), T)
+    assert isinstance(r, Created) and r.data.liquidez == Liquidity.DIARIA

@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -41,6 +42,9 @@ MULTI_MODEL_AVISO = (
 )
 
 
+ALLOWED_MODEL = "unsloth/Qwen3.5-9B-GGUF"
+
+
 class LlmMultiModel(LlmRejected):
     """O Unsloth está com multi-model ligado; não se chama o modelo."""
 
@@ -51,6 +55,10 @@ class LlmClient(Protocol):
     def ping(self) -> bool: ...
 
     def multi_model_enabled(self) -> bool | None: ...
+
+    def status(self) -> tuple[bool, bool | None] | None:
+        """(alcançável, multi-model) sem esperar; None se uma leitura está em andamento."""
+        ...
 
 
 @dataclass
@@ -65,6 +73,10 @@ class LlmConfig:
         base_url = os.environ.get("LLM_BASE_URL", "").strip()
         model = os.environ.get("CASA_LLM_MODEL", "").strip()
         if not base_url or not model:
+            return None
+        if model != ALLOWED_MODEL:
+            # CLAUDE.md regra 9: outro modelo faria o Studio trocar (auto-switch) e pode esgotar a VRAM
+            log.error("CASA_LLM_MODEL=%r recusado: só %s é permitido; importação desligada", model, ALLOWED_MODEL)
             return None
         return cls(
             base_url.rstrip("/"),
@@ -85,6 +97,8 @@ class OpenAICompatClient:
         self._cfg, self._http = config, http
         self._use_schema = True
         self._system = PROMPT_FILE.read_text(encoding="utf-8")
+        # uma chamada ao Studio de cada vez (CLAUDE.md regra 9); reentrante: extract consulta o multi-model
+        self._calls = threading.RLock()
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._cfg.api_key}"} if self._cfg.api_key else {}
@@ -137,6 +151,10 @@ class OpenAICompatClient:
         return RawExtraction.model_validate(json.loads(_clean(text)))
 
     def extract(self, image: bytes, mime: str) -> RawExtraction:
+        with self._calls:
+            return self._extract(image, mime)
+
+    def _extract(self, image: bytes, mime: str) -> RawExtraction:
         if self.multi_model_enabled() is True:
             raise LlmMultiModel(MULTI_MODEL_AVISO)
         url = f"data:{mime};base64,{base64.b64encode(image).decode()}"
@@ -158,16 +176,29 @@ class OpenAICompatClient:
         except (ValueError, ValidationError) as exc:
             raise LlmBadResponse(str(exc)) from exc
 
-    def ping(self) -> bool:
+    def status(self) -> tuple[bool, bool | None] | None:
+        if not self._calls.acquire(blocking=False):
+            return None
         try:
-            return self._http.get(
-                f"{self._cfg.base_url}/models", headers=self._headers(), timeout=3
-            ).is_success
-        except httpx.HTTPError:
-            return False
+            return self.ping(), self.multi_model_enabled()
+        finally:
+            self._calls.release()
+
+    def ping(self) -> bool:
+        with self._calls:
+            try:
+                return self._http.get(
+                    f"{self._cfg.base_url}/models", headers=self._headers(), timeout=3
+                ).is_success
+            except httpx.HTTPError:
+                return False
 
     def multi_model_enabled(self) -> bool | None:
         """Só leitura do Unsloth Studio; None se o servidor não for Studio ou não responder."""
+        with self._calls:
+            return self._multi_model_enabled()
+
+    def _multi_model_enabled(self) -> bool | None:
         root = self._cfg.base_url.removesuffix("/v1")
         try:
             resp = self._http.get(f"{root}/api/settings/multi-model", headers=self._headers(), timeout=3)
@@ -197,3 +228,6 @@ class FakeLlmClient:
 
     def multi_model_enabled(self) -> bool | None:
         return False
+
+    def status(self) -> tuple[bool, bool | None] | None:
+        return self.ping(), self.multi_model_enabled()

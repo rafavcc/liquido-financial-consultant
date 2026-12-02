@@ -473,3 +473,55 @@ def test_multi_model_on_refuses_without_calling_extract(env):
     env.svc.retry_item(it.id)
     env.svc.process_next()
     assert env.items(batch)[0].status == "CONCLUIDO" and env.llm.calls == 1
+
+
+def _cdb(**kw):
+    from app.imports.schema import RawOffer, RawRate
+
+    base = dict(
+        tipo="CDB", emissor="Banco X", taxas=[RawRate(rotulo="Taxa", texto="110% do CDI")],
+        vencimento="23/11/2028", aplicacao_minima="R$ 1.000,00", liquidez="NO_VENCIMENTO",
+    )
+    base.update(kw)
+    return RawOffer(**base)
+
+
+def test_renewal_without_date_clears_a_past_disponivel_ate(env):
+    """Uma oferta vencida por `disponivel_ate` volta ao ranking quando um print novo (sem prazo) a renova."""
+    from app.imports.interpret import interpret_offer
+
+    settings = SettingsRepository(env.conn).get()
+    first = interpret_offer(_cdb(disponivel_ate="25/11/2026"), "XP", settings, env.clock.now.date())
+    env.svc.upsert_offer(first.data, set())
+    env.clock.advance(days=7)
+    today = env.clock.now.date()
+    assert is_expired(env.products.list()[0], settings, today)
+    again = interpret_offer(_cdb(), "XP", settings, today)
+    assert env.svc.upsert_offer(again.data, set()) == "renovado"
+    (p,) = env.products.list()
+    assert p.disponivel_ate is None and not is_expired(p, settings, today)
+
+
+def test_renewal_without_date_keeps_a_future_disponivel_ate(env):
+    from app.imports.interpret import interpret_offer
+
+    settings, today = SettingsRepository(env.conn).get(), env.clock.now.date()
+    first = interpret_offer(_cdb(disponivel_ate="30/11/2026"), "XP", settings, today)
+    env.svc.upsert_offer(first.data, set())
+    env.svc.upsert_offer(interpret_offer(_cdb(), "XP", settings, today).data, set())
+    assert env.products.list()[0].disponivel_ate == date(2026, 11, 30)
+
+
+def test_resolved_failure_without_minimum_never_lowers_existing_minimum(env):
+    from app.imports.interpret import interpret_offer
+
+    settings, today = SettingsRepository(env.conn).get(), env.clock.now.date()
+    batch, _ = env.svc.enqueue([shot("btg-app-lci-eq-cdb")])
+    item = env.items(batch)[0]
+    ok = interpret_offer(_cdb(), "XP", settings, today)
+    env.svc.upsert_offer(ok.data.model_copy(update={"print_id": item.print_id}), {item.print_id})
+    env.repo.add_failure(item.id, {"raw": {}, "interpretado": {}}, ["x"])
+    (fail,) = env.repo.list_failures("ABERTA")
+    env.svc.resolve_failure(fail.id, ok.data.model_copy(update={"valor_minimo": 0}))
+    (p,) = env.products.list()
+    assert p.valor_minimo == 1000

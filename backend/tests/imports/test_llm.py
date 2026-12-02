@@ -101,7 +101,7 @@ def test_from_env_none_without_vars(monkeypatch):
     assert LlmConfig.from_env() is None
     monkeypatch.setenv("LLM_BASE_URL", "http://x/v1/")
     assert LlmConfig.from_env() is None
-    monkeypatch.setenv("CASA_LLM_MODEL", "m")
+    monkeypatch.setenv("CASA_LLM_MODEL", "unsloth/Qwen3.5-9B-GGUF")
     cfg = LlmConfig.from_env()
     assert cfg is not None and cfg.base_url == "http://x/v1" and cfg.timeout_s == 300 and cfg.api_key is None
     monkeypatch.setenv("LLM_API_KEY", "test-key")
@@ -197,3 +197,42 @@ def test_extract_proceeds_when_multi_model_off_or_unknown(studio):
     client, seen = _studio(handler)
     assert client.extract(PNG, "image/png").plataforma == "XP"
     assert len(_posts(seen)) == 1
+
+
+@pytest.mark.parametrize("model", ["unsloth/Qwen3.8-27B-GGUF", "m", "outro/modelo"])
+def test_from_env_refuses_any_model_but_the_allowed_one(monkeypatch, caplog, model):
+    monkeypatch.setenv("LLM_BASE_URL", "http://x/v1")
+    monkeypatch.setenv("CASA_LLM_MODEL", model)
+    assert LlmConfig.from_env() is None
+    assert "unsloth/Qwen3.5-9B-GGUF" in caplog.text
+
+
+def test_status_skips_studio_while_extracting():
+    import threading
+
+    gate, inside = threading.Event(), threading.Event()
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        if request.url.path.endswith("/chat/completions"):
+            inside.set()
+            gate.wait(5)
+            return httpx.Response(200, json={"choices": [{"message": {"content": '{"plataforma": "XP"}'}}]})
+        if request.url.path.endswith("/multi-model"):
+            return httpx.Response(200, json={"enabled": False, "mode": "off"})
+        return httpx.Response(200, json={"data": []})
+
+    client = OpenAICompatClient(
+        LlmConfig("http://llm/v1", "unsloth/Qwen3.5-9B-GGUF", None, 5),
+        httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    t = threading.Thread(target=client.extract, args=(PNG, "image/png"))
+    t.start()
+    assert inside.wait(5)
+    n = len(seen)
+    assert client.status() is None
+    assert len(seen) == n
+    gate.set()
+    t.join(5)
+    assert client.status() == (True, False)
