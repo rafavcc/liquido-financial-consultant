@@ -60,8 +60,8 @@ A página **Importar** lê prints de ofertas (XP, BTG, Nubank) com um modelo de 
 ```
 # API compatível com OpenAI
 LLM_BASE_URL=http://servidor-llm:porta/v1
-# nome do modelo (use o 9B, nunca o 27B)
-CASA_LLM_MODEL=unsloth/Qwen3.5-9B-GGUF
+# nome do modelo: Gemma 4 (o mesmo do bruto); quant até ~14 GB com o mmproj, ver CLAUDE.md regra 9
+CASA_LLM_MODEL=unsloth/gemma-4-26B-A4B-it-GGUF
 # opcionais
 LLM_API_KEY=
 LLM_TIMEOUT_S=300

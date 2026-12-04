@@ -21,7 +21,8 @@ from app.imports.schema import EXTRACTION_JSON_SCHEMA, RawExtraction
 log = logging.getLogger(__name__)
 
 PROMPT_FILE = Path(__file__).parent / "prompt_sistema.md"
-_THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+# Qwen: <think>…</think>; Gemma 4: <|channel>thought…<channel|> (vem vazio mesmo com o thinking desligado)
+_THINK = re.compile(r"<think>.*?</think>|<\|channel>thought.*?<channel\|>", re.DOTALL | re.IGNORECASE)
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL | re.IGNORECASE)
 
 
@@ -42,7 +43,9 @@ MULTI_MODEL_AVISO = (
 )
 
 
-ALLOWED_MODEL = "unsloth/Qwen3.5-9B-GGUF"
+# CLAUDE.md regra 9: só estes modelos (o sufixo ":QUANT" é aceito). O quant tem de caber na VRAM de 16 GB
+# com o mmproj e o contexto: até ~14 GB de arquivo + mmproj (ex.: 26B-A4B UD-Q3_K_M).
+ALLOWED_MODELS = ("unsloth/gemma-4-26B-A4B-it-GGUF", "unsloth/gemma-4-12b-it-GGUF", "unsloth/Qwen3.5-9B-GGUF")
 
 
 class LlmMultiModel(LlmRejected):
@@ -74,9 +77,9 @@ class LlmConfig:
         model = os.environ.get("CASA_LLM_MODEL", "").strip()
         if not base_url or not model:
             return None
-        if model != ALLOWED_MODEL:
+        if model.split(":", 1)[0] not in ALLOWED_MODELS:
             # CLAUDE.md regra 9: outro modelo faria o Studio trocar (auto-switch) e pode esgotar a VRAM
-            log.error("CASA_LLM_MODEL=%r recusado: só %s é permitido; importação desligada", model, ALLOWED_MODEL)
+            log.error("CASA_LLM_MODEL=%r recusado: só %s são permitidos; importação desligada", model, ", ".join(ALLOWED_MODELS))
             return None
         return cls(
             base_url.rstrip("/"),

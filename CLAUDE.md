@@ -47,7 +47,21 @@ cd frontend && npx playwright test --trace off     # e2e (offline, com fixtures)
    - A troca automática do Studio (auto-switch, com multi-model desligado) é aceita: ela descarrega o
      modelo atual antes de carregar o pedido.
    - Se o multi-model estiver ligado, o Liquido **não importa** e avisa o usuário.
-   - Só o `unsloth/Qwen3.5-9B-GGUF`. **Nunca** o Qwen3.8-27B (não cabe na VRAM e esgotou a memória).
+   - Modelo: **Gemma 4** (decisão do usuário, 2026-12-03), o mesmo do bruto (`~/dev/bruto`), para o
+     Studio não ficar trocando de modelo entre os dois apps. Permitidos no código (`ALLOWED_MODELS` em
+     `app/imports/llm.py`): `unsloth/gemma-4-26B-A4B-it-GGUF`, `unsloth/gemma-4-12b-it-GGUF` e, como
+     reserva, o `unsloth/Qwen3.5-9B-GGUF`. **Nunca** o Qwen3.8-27B nem o Gemma 4 31B (não cabem na VRAM;
+     o 27B esgotou a memória).
+   - Quantização: a GPU é uma RX 9060 XT de 16 GB. Arquivo do modelo + mmproj (visão) até **~14 GB**,
+     para sobrar espaço para o contexto. No 26B-A4B isso é o `UD-Q3_K_M` (12,7 GB + mmproj 1,2 GB) ou
+     menor (`UD-IQ3_S`, `UD-IQ3_XXS`); `UD-IQ4_XS` e acima não cabem. No 12B qualquer quant até `Q8_0`.
+   - Em uso desde 2026-12-04 (configurado pelo usuário no Studio): 26B-A4B **`UD-IQ3_XXS`**, contexto
+     32.000, KV cache `q8_0`, sem decodificação especulativa, só a GPU 9060 XT. O Studio aplica essa
+     configuração também quando troca de modelo pela API. Avaliação nos prints de calibração:
+     Gemma 26B (`UD-Q3_K_M`) 119/120 campos, igual ao Qwen3.5-9B (mesmo erro), ~4x mais lento por print;
+     lê melhor CRI/CRA (IPCA e emissor), mas copia nomes cortados ("SIC...") como aparecem.
+   - Gemma 4 com o thinking desligado ainda devolve um bloco `<|channel>thought <channel|>` vazio: o
+     `_clean` remove.
    - Uma chamada de cada vez: nada de paralelizar leituras nem rodar a avaliação junto com o worker.
 
 ## Convenções

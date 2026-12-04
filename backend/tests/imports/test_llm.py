@@ -199,12 +199,28 @@ def test_extract_proceeds_when_multi_model_off_or_unknown(studio):
     assert len(_posts(seen)) == 1
 
 
-@pytest.mark.parametrize("model", ["unsloth/Qwen3.8-27B-GGUF", "m", "outro/modelo"])
-def test_from_env_refuses_any_model_but_the_allowed_one(monkeypatch, caplog, model):
+@pytest.mark.parametrize("model", ["unsloth/Qwen3.8-27B-GGUF", "unsloth/gemma-4-31B-it-GGUF", "m", "outro/modelo"])
+def test_from_env_refuses_any_model_but_the_allowed_ones(monkeypatch, caplog, model):
     monkeypatch.setenv("LLM_BASE_URL", "http://x/v1")
     monkeypatch.setenv("CASA_LLM_MODEL", model)
     assert LlmConfig.from_env() is None
-    assert "unsloth/Qwen3.5-9B-GGUF" in caplog.text
+    assert "unsloth/gemma-4-26B-A4B-it-GGUF" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "model",
+    ["unsloth/gemma-4-26B-A4B-it-GGUF", "unsloth/gemma-4-26B-A4B-it-GGUF:UD-Q3_K_M", "unsloth/gemma-4-12b-it-GGUF", "unsloth/Qwen3.5-9B-GGUF"],
+)
+def test_from_env_accepts_gemma4_and_the_qwen_fallback(monkeypatch, model):
+    monkeypatch.setenv("LLM_BASE_URL", "http://x/v1")
+    monkeypatch.setenv("CASA_LLM_MODEL", model)
+    assert LlmConfig.from_env().model == model
+
+
+def test_clean_strips_gemma_thought_block():
+    from app.imports.llm import _clean
+
+    assert _clean('<|channel>thought <channel|>{"a": 1}') == '{"a": 1}'
 
 
 def test_status_skips_studio_while_extracting():
