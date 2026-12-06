@@ -8,6 +8,7 @@ from app.domain.radar_taxa import parse_taxa
 
 log = logging.getLogger(__name__)
 
+_NUMERO = re.compile(r"-?\d+(,\d+)?|-?\d{1,3}(\.\d{3})+(,\d+)?")
 _VAZIO = {"", "--", "N/D"}
 _MARCADORES = re.compile(r"\s*\(\*{1,2}\)")
 
@@ -21,6 +22,8 @@ def _dec(texto: str, dividir: bool = False) -> Decimal | None:
     t = texto.strip()
     if t.upper() in _VAZIO:
         return None
+    if not _NUMERO.fullmatch(t):
+        raise ValueError(f"número inválido: {t!r}")
     try:
         n = Decimal(t.replace(".", "").replace(",", "."))
     except InvalidOperation:
@@ -57,8 +60,6 @@ def parse_debentures(texto: str, data: date) -> ArquivoAnbima:
             "ANBIMA %s: %d linha(s) ignorada(s): %s", data, len(ignoradas), ", ".join(ignoradas[:5])
         )
     return ArquivoAnbima(data=data, titulos=titulos, linhas_ignoradas=ignoradas)
-
-
 
 def _titulo(c: list[str]) -> DebentureAnbima:
     nome = c[1]

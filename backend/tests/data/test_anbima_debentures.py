@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.data.anbima_debentures import decode, parse_debentures
+from app.data.anbima_debentures import _dec, decode, parse_debentures
 from app.domain.radar_models import Taxa
 from app.domain.radar_taxa import parse_taxa
 
@@ -86,7 +86,16 @@ def test_linhas_invalidas_ficam_registradas():
     texto += "CURTO1@SO ISSO@01/01/2030\r\n"
     texto += "DATA01@EMPRESA X@31/02/2030@DI + 1%@1@1@1@1@1@1@1000@100@100@@\r\n"
     texto += "NUM001@EMPRESA Y@01/01/2030@DI + 1%@1@1@12,5a@1@1@1@1000@100@100@@\r\n"
+    texto += "PU0001@EMPRESA Z@01/01/2030@DI + 1%@1@1@1@1@1@1@1.2.3@100@100@@\r\n"
     texto += "\r\nRODAPE SEM ARROBA\r\n"
     arq = parse_debentures(texto, date(2026, 12, 4))
     assert len(arq.titulos) == 10
-    assert arq.linhas_ignoradas == ["CURTO1", "DATA01", "NUM001"]
+    assert arq.linhas_ignoradas == ["CURTO1", "DATA01", "NUM001", "PU0001"]
+
+
+def test_dec_formato_ptbr():
+    assert _dec("1.234,56") == Decimal("1234.56")
+    assert _dec("12,5") == Decimal("12.5")
+    for ruim in ("1.2.3", "12,5a", "NaN", "Infinity"):
+        with pytest.raises(ValueError):
+            _dec(ruim)
