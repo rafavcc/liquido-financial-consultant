@@ -6,6 +6,8 @@
 
 **Architecture:** Parsers puros por fonte (`app/data/anbima_debentures.py`, `snd.py`, `cvm.py`) produzem modelos de `app/domain/radar_models.py`. `RadarService` (`app/data/radar.py`) baixa as fontes (timer do systemd chamando `POST /api/radar/atualizar`) e grava fotos comprimidas em SQLite (`app/data/radar_repo.py`). `app/domain/radar.py` (puro) junta as fontes, calcula prêmio/IR/alertas/diferenças. Frontend filtra no cliente.
 
+**Acesso:** a página fica no próprio Liquido, que já serve o frontend (`frontend/dist`) pelo backend: `https://<maquina>.<rede>.ts.net/radar` (Tailscale) ou `http://192.168.0.33:8456/radar` na rede de casa, no PC e no iPhone, com o item `Radar` na navegação. Antes de publicar, o usuário vê a página no ambiente de desenvolvimento (Checkpoint A, depois da Task 8). A publicação é a Task 11.
+
 **Tech Stack:** FastAPI, pydantic, httpx, SQLite (`zlib` para fotos), bizdays (calendário existente), React + TS + Tailwind, Vitest, Playwright. Nenhuma dependência nova.
 
 **Spec:** `docs/superpowers/specs/2026-12-06-radar-credito-design.md`
@@ -148,7 +150,7 @@ Comparar `valor` com `Decimal(esperado)` por igualdade numérica.
 **Interfaces:**
 - Consumes: modelos das Tasks 1–2 e 4; `TesouroQuote` (`app/data/tesouro.py`); `Settings.spread_cdi_selic`.
 - Produces:
-  - `Settings` ganha (com validação: frações entre 0 e 1, inteiros ≥ 1): `radar_limite_pct_par = D("0.90")`, `radar_limite_desvio = D("0.005")`, `radar_limite_mudanca_taxa = D("0.005")`, `radar_limite_queda_preco = D("0.05")`, `radar_dias_uteis_anbima_antigo = 3`, `radar_dias_precos_antigo = 7`, `radar_dias_cvm_antigo = 75`, `radar_dias_ofertas = 30`.
+  - `Settings` ganha (com validação: frações entre 0 e 1, inteiros ≥ 1): `radar_limite_pct_par = D("0.90")`, `radar_limite_desvio = D("0.005")`, `radar_limite_mudanca_taxa = D("0.005")`, `radar_limite_queda_preco = D("0.05")`, `radar_dias_uteis_anbima_antigo = 3`, `radar_dias_precos_antigo = 7`, `radar_dias_cvm_antigo = 75`, `radar_dias_ofertas = 30`, `radar_prazo_maximo_anos = 10` (inteiro ≥ 1).
   - `class ReferenciaMercado(BaseModel): tesouro: list[TesouroQuote]; selic_meta: Decimal | None`.
   - `Alerta = Literal["EM_ATRASO", "SO_QUALIFICADOS", "SO_PROFISSIONAIS", "SUBORDINADA", "MEZANINO", "PRECO_ABAIXO_PAR", "CLAUSULA_EM_EXERCICIO", "POUCO_NEGOCIADO", "TAXA_INCERTA", "SEM_PRECO", "DADO_ANTIGO", "TAXA_NAO_INTERPRETADA"]`; `Rotulo = Literal["RESGATE_ANTECIPADO"]`.
   - `class TituloRadar(BaseModel)`: `codigo`, `tipo: Literal["DEB", "CRA", "CRI"]`, `emissor`, `vencimento: date | None`, `taxa_texto: str`, `indexador: Indexador`, `taxa: Decimal | None`, `taxa_origem: Literal["INDICATIVA", "EMISSAO"] | None`, `data_taxa: date | None`, `premio: Decimal | None`, `pct_par: Decimal | None`, `ir: Literal["ISENTO", "TRIBUTADO", "VERIFICAR"]`, `alertas: list[Alerta]`, `rotulos: list[Rotulo]`, `mudanca: Literal["NOVO", "SUBIU", "CAIU"] | None = None`, `publico: Publico | None`, `em_atraso: bool`, `com_preco: bool`.
@@ -190,6 +192,9 @@ Comparar `valor` com `Decimal(esperado)` por igualdade numérica.
   - `calcular_mudancas(entrada: EntradaRadar, settings: Settings, hoje: date) -> Mudancas`
   - `class RadarView(BaseModel): data_anbima: date | None; data_cvm: date | None; data_precos: date | None; titulos: list[TituloRadar]; mudancas: Mudancas; fontes: list[StatusFonte] = []`
   - `montar_radar(entrada, ref, settings, hoje, cal) -> RadarView` — aplica `mudanca` em cada título: `NOVO` se em `novos`; senão `SUBIU`/`CAIU` pela `MudancaTaxa` de janela `ANTERIOR`.
+  - `RadarView` ganha `vence_ate: date` (o limite aplicado).
+  - `data_limite(hoje: date, anos: int) -> date` — mesmo dia e mês, `anos` depois; 29/02 vira 28/02.
+- Prazo máximo (pedido do usuário, 2026-12-06): `montar_radar` tira de `titulos` todo título com `vencimento` None (perpétuo ou desconhecido) ou `> data_limite(hoje, settings.radar_prazo_maximo_anos)`; vencimento igual ao limite fica. As mudanças (`novos`, `sairam`, `taxa_mudou`, `preco_caiu`, `entraram_em_atraso`) só citam títulos dentro do limite; as ofertas não são filtradas (não têm vencimento). `montar_titulos` continua sem filtro (o detalhe usa ela).
 - Regras: debêntures comparam `anbima` com `anbima_anterior` (janela ANTERIOR) e com `anbima_5du` (5DU); CRA/CRI comparam `certificados_vigentes` no mês mais recente com os vigentes no mês anterior (mesmo `hoje`): novos, saíram, `ADIMPLENTE → EM_ATRASO`. Taxa mudou se `|para − de| > radar_limite_mudanca_taxa` (ambas não None). Preço caiu se `(de − para) / de > radar_limite_queda_preco`. Sem foto anterior daquela fonte → nada daquela fonte. Ofertas: `data_registro >= hoje − radar_dias_ofertas` dias, mais recentes primeiro.
 
 - [ ] **Step 1: testes que falham:**
@@ -198,6 +203,7 @@ Comparar `valor` com `Decimal(esperado)` por igualdade numérica.
   - CVM: `entraram_em_atraso == ["CRA022009Q2", "21I0277499"]` (em qualquer ordem); `CRA020003PP` (só setembro) **não** está em `sairam`; nenhum CRA/CRI em `novos` (todos já estavam em setembro).
   - primeira execução: `anbima_anterior=None` e CVM com um único mês → listas vazias e nenhum título com `mudanca`.
   - ofertas com `hoje=date(2026,12,6)` e 30 dias: 6 (as de 03/12, 02/12 e 19/11; fora a de março).
+  - prazo, fixtures de 04/12 com `hoje=date(2026,12,4)`: `vence_ate == date(2036,12,4)`; fora de `titulos`: `BHIAA0` (2050), `LIGHD3` (13/11/2037), `CVRDA6` (2100); dentro: `NTEN11`, `21I0277499` (2033). Com `radar_prazo_maximo_anos=30`: `BHIAA0` dentro, `CVRDA6` fora. `data_limite(date(2028,2,29), 10) == date(2038,2,28)`. Título com vencimento exatamente no limite fica. Um título acima do limite que mudou de taxa não aparece em `taxa_mudou`.
 - [ ] **Step 2:** `uv run pytest tests/domain/test_radar_mudancas.py -q` → falham.
 - [ ] **Step 3: implementar.**
 - [ ] **Step 4:** passam; suíte inteira passa.
@@ -218,7 +224,7 @@ Comparar `valor` com `Decimal(esperado)` por igualdade numérica.
   - `POST /api/radar/atualizar` → roda `refresh(hoje, force=True)` e devolve `RadarView`.
   - Timer: `liquido-radar.service` `Type=oneshot`, `ExecStart=/usr/bin/curl -fsS --max-time 900 -o /dev/null -X POST http://{HOST}:{PORT}/api/radar/atualizar`; `liquido-radar.timer` `OnCalendar=*-*-* 08,23:00:00`, `Persistent=true`, `WantedBy=timers.target`. `install.sh` instala as duas com os mesmos `{HOST}`/`{PORT}` do `liquido.service` e habilita o timer.
 
-- [ ] **Step 1: testes que falham:** com app de teste (`LIQUIDO_RADAR_FIXTURES`, `LIQUIDO_RADAR_HOJE=2026-12-04`): `GET /api/radar` antes de atualizar → 200, `titulos == []`, sem chamada a fetcher; `POST /api/radar/atualizar` → 200, contém `NTEN11` com `"taxa": "0.119299"` (string); `GET /api/radar/titulos/NTEN11` → `anbima` preenchido, `historico` com 2 pontos; `GET /api/radar/titulos/XXX` → 404 com a mensagem; resposta grande vem com `content-encoding: gzip` quando pedido; `cached_snapshot()` com cache vazio devolve snapshot vazio sem chamar fetchers.
+- [ ] **Step 1: testes que falham:** com app de teste (`LIQUIDO_RADAR_FIXTURES`, `LIQUIDO_RADAR_HOJE=2026-12-04`): `GET /api/radar` antes de atualizar → 200, `titulos == []`, sem chamada a fetcher; `POST /api/radar/atualizar` → 200, contém `NTEN11` com `"taxa": "0.119299"` (string); `GET /api/radar/titulos/NTEN11` → `anbima` preenchido, `historico` com 2 pontos; `GET /api/radar/titulos/BHIAA0` → 200 mesmo fora do prazo máximo (o detalhe não filtra); `GET /api/radar/titulos/XXX` → 404 com a mensagem; resposta grande vem com `content-encoding: gzip` quando pedido; `cached_snapshot()` com cache vazio devolve snapshot vazio sem chamar fetchers.
 - [ ] **Step 2:** `uv run pytest tests/api/test_radar_api.py tests/data/test_market_service.py -q` → falham.
 - [ ] **Step 3: implementar** API (padrão de `app/api/market.py`), unidades e `install.sh`.
 - [ ] **Step 4:** passam; suíte inteira passa; `bash -n deploy/install.sh`.
@@ -235,13 +241,20 @@ Comparar `valor` com `Decimal(esperado)` por igualdade numérica.
 - Produces:
   - tipos TS espelhando `RadarView`, `TituloRadar`, `Mudancas`, `TituloDetalhe`; `api.radar()`, `api.radarTitulo(codigo)`, `api.atualizarRadar()`.
   - `lib/radar.ts`: `formatTaxa(t: TituloRadar): string` (`IPCA + 11,93%`, `DI + 0,89%`, `103,18% do DI`, `17,09% a.a.`; IGPM/OUTRO ou taxa nula → `taxa_texto`); `formatPremio(p: string | null): string` (`+4,51 p.p.`, `−0,20 p.p.`, `—`); `ALERTAS: Record<Alerta, { rotulo: string; explicacao: string }>` e `ROTULOS`; `filtrar(ts: TituloRadar[], f: FiltroRadar): TituloRadar[]` com `FiltroRadar = { tipos: ("DEB"|"CRA"|"CRI")[]; indexadores: Indexador[]; venceAte: string | null; soPossoComprar: boolean; esconderEmAtraso: boolean }` (`soPossoComprar` mantém `publico === "GERAL"` e debêntures).
-- Comportamento: cabeçalho com as datas (`Debêntures de 04/12/2026 · CRA/CRI: CVM out/2026`) e aviso de fonte com erro; botão `Atualizar agora`; painel `O que mudou` (recolhível) com novos, saíram, taxa ↑/↓, preço caiu, entraram em atraso e ofertas novas (emissor, tipo, público, valor em R$); dois grupos `Com preço de mercado` e `Sem preço de mercado (taxa de emissão)`; tabela no desktop, cartões no celular; 100 linhas por grupo com `Mostrar mais`; alertas como etiquetas com a explicação no `title`/toque; selo `novo`/`taxa ↑`/`taxa ↓`; linha leva a `/radar/:codigo` (Task 9). Lista vazia: `Ainda não há dados. Toque em Atualizar agora.`
+- Comportamento: cabeçalho com as datas (`Debêntures de 04/12/2026 · CRA/CRI: CVM out/2026`), a linha `Vencendo até 04/12/2036 (10 anos) · mude em Configurações` (link para `/configuracoes`) e aviso de fonte com erro; botão `Atualizar agora`; painel `O que mudou` (recolhível) com novos, saíram, taxa ↑/↓, preço caiu, entraram em atraso e ofertas novas (emissor, tipo, público, valor em R$); dois grupos `Com preço de mercado` e `Sem preço de mercado (taxa de emissão)`; tabela no desktop, cartões no celular; 100 linhas por grupo com `Mostrar mais`; alertas como etiquetas com a explicação no `title`/toque; selo `novo`/`taxa ↑`/`taxa ↓`; linha leva a `/radar/:codigo` (Task 9). Lista vazia: `Ainda não há dados. Toque em Atualizar agora.`
 
 - [ ] **Step 1: testes que falham:** `radar.test.ts` (formatos acima com os exemplos; `filtrar` por tipo, indexador, `venceAte`, `soPossoComprar`, `esconderEmAtraso`); `Radar.test.tsx` com `fetch` simulado: mostra os dois grupos na ordem recebida, a data do cabeçalho, o painel com `RUMOA4` em novos, as etiquetas `Em atraso` e `Só profissionais`, o estado vazio, e `Atualizar agora` chama `POST /api/radar/atualizar`.
 - [ ] **Step 2:** `cd frontend && npm test` → falham os novos.
 - [ ] **Step 3: implementar** reutilizando `lib/format.ts`/`percent.ts`, `SectionHeader`, `AlertBadge` e o visual do `Mercado.tsx`.
 - [ ] **Step 4:** `npm test && npm run build` passam.
 - [ ] **Step 5:** commit `feat(radar): página do radar com filtros e o que mudou`.
+
+#### Checkpoint A — o usuário vê o Radar (antes da Task 9)
+
+O orquestrador sobe o ambiente de desenvolvimento e pede ao usuário que abra a página; só segue para a Task 9 com o retorno dele.
+- Com fixtures: `cd backend && LIQUIDO_RADAR_FIXTURES=tests/fixtures/radar LIQUIDO_RADAR_HOJE=2026-12-04 uv run uvicorn app.main:app --port 8000` e `cd frontend && npm run dev`; abrir `http://localhost:5173/radar` no Windows (o WSL repassa o `localhost`) e tocar `Atualizar agora`.
+- Com dados reais: o mesmo, sem as duas variáveis e com um banco à parte (`LIQUIDO_DB` apontando para um arquivo no scratchpad, para não misturar com o banco do usuário); `Atualizar agora` baixa ANBIMA, SND e CVM (fontes gratuitas).
+- O que conferir com o usuário: a lista abre, os textos fazem sentido para um iniciante, os alertas se explicam, nada passa de 10 anos.
 
 ### Task 9: Detalhe do título, configurações e e2e
 
@@ -251,9 +264,9 @@ Comparar `valor` com `Decimal(esperado)` por igualdade numérica.
 
 **Interfaces:**
 - Consumes: `api.radarTitulo` (Task 8), `TituloDetalhe` (Task 7).
-- Produces: página de detalhe com: cabeçalho (código, emissor, tipo, taxa, prêmio, IR), alertas com explicação, campos da ANBIMA (taxa compra/venda, intervalo, desvio, PU, % do par, duration em dias úteis, % Reune, NTN-B de referência), dados da CVM (securitizadora, série, classe, público, rating e agência, lastro, segmento, situação) e saúde (não pagos e a vencer em R$, pré-pagamentos, garantias %, maior devedor % ou concentração, duration), gráfico simples da taxa no tempo (SVG, sem dependência nova) com 2+ pontos, e a data de cada dado. Configurações: oito campos `radar_*` (percentuais via `percentToFraction`, dias inteiros), com os rótulos `Preço abaixo do par (%)`, `Desvio padrão alto (p.p.)`, `Mudança de taxa (p.p.)`, `Queda de preço (%)`, `Debênture antiga após (dias úteis)`, `Preços de CRI/CRA antigos após (dias)`, `Informe da CVM antigo após (dias)`, `Ofertas novas dos últimos (dias)`.
+- Produces: página de detalhe com: cabeçalho (código, emissor, tipo, taxa, prêmio, IR), alertas com explicação, campos da ANBIMA (taxa compra/venda, intervalo, desvio, PU, % do par, duration em dias úteis, % Reune, NTN-B de referência), dados da CVM (securitizadora, série, classe, público, rating e agência, lastro, segmento, situação) e saúde (não pagos e a vencer em R$, pré-pagamentos, garantias %, maior devedor % ou concentração, duration), gráfico simples da taxa no tempo (SVG, sem dependência nova) com 2+ pontos, e a data de cada dado. Configurações: nove campos `radar_*` (percentuais via `percentToFraction`, dias inteiros), com os rótulos `Preço abaixo do par (%)`, `Desvio padrão alto (p.p.)`, `Mudança de taxa (p.p.)`, `Queda de preço (%)`, `Debênture antiga após (dias úteis)`, `Preços de CRI/CRA antigos após (dias)`, `Informe da CVM antigo após (dias)`, `Ofertas novas dos últimos (dias)`, `Prazo máximo (anos)` (inteiro).
 
-- [ ] **Step 1: testes que falham:** `RadarTitulo.test.tsx` (debênture sem CVM não mostra bloco CVM; CRA sem ANBIMA não mostra bloco ANBIMA; 404 mostra `Título não encontrado`); `Configuracoes.test.tsx` (salvar `90` em `Preço abaixo do par (%)` envia `"0.9"`); `e2e/radar.spec.ts`: abre `/radar`, vazio; `Atualizar agora`; aparece `NTEN11` no grupo com preço; abre o detalhe e vê `Norte Energia`/`NORTE ENERGIA S/A` e o gráfico; volta; no iPhone (`mobile.spec.ts` ganha um caso) a barra inferior com 6 itens não transborda e a lista vira cartões.
+- [ ] **Step 1: testes que falham:** `RadarTitulo.test.tsx` (debênture sem CVM não mostra bloco CVM; CRA sem ANBIMA não mostra bloco ANBIMA; 404 mostra `Título não encontrado`); `Configuracoes.test.tsx` (salvar `90` em `Preço abaixo do par (%)` envia `"0.9"`); `e2e/radar.spec.ts`: abre `/radar`, vazio; `Atualizar agora`; aparece `NTEN11` no grupo com preço e **não** aparecem `BHIAA0` nem `LIGHD3`; abre o detalhe e vê `Norte Energia`/`NORTE ENERGIA S/A` e o gráfico; volta; no iPhone (`mobile.spec.ts` ganha um caso) a barra inferior com 6 itens não transborda e a lista vira cartões.
 - [ ] **Step 2:** `npm test` → falham os novos.
 - [ ] **Step 3: implementar.**
 - [ ] **Step 4:** `npm test && npm run build && npx playwright test --trace off` passam.
@@ -318,3 +331,13 @@ assert p["CRA024009Q2"].securitizadora.startswith("ECO SECURITIZADORA")
 - [ ] **Step 4:** passam; suíte inteira passa.
 - [ ] **Step 5: UI.** No Radar, botão `Enviar preços de CRI/CRA` (input de arquivo `.csv`); ao enviar, mostra `Preços de dd/mm/aaaa a dd/mm/aaaa importados (N dias novos)` ou a mensagem de erro do servidor; recarrega a lista. Ao lado da data dos dados: `Preços de CRI/CRA: dd/mm/aaaa`, ou `Preços de CRI/CRA: nenhum arquivo enviado`. Vitest para o texto de confirmação; e2e envia a fixture e vê `21H1078699` no grupo com preço. `npm test && npm run build && npx playwright test --trace off` passam.
 - [ ] **Step 6:** commit `feat(radar): preços de CRI/CRA pelo arquivo exportado do ANBIMA Data`.
+
+### Task 11: Publicar no servidor e conferir no PC e no iPhone
+
+Ação do usuário no servidor; o orquestrador prepara e acompanha. Nada é publicado sem o OK dele.
+
+- [ ] **Step 1:** suíte completa verde: `cd backend && uv run pytest -q`; `cd frontend && npm test && npm run build && npx playwright test --trace off`.
+- [ ] **Step 2:** o usuário decide como o código chega ao servidor (merge de `claude/epic-einstein-30gtug` em `main` e push, ou outro caminho). O orquestrador não faz push sem pedido.
+- [ ] **Step 3:** no servidor: `./deploy/install.sh` (não `update.sh`: só o `install.sh` instala o `liquido-radar.timer`; pode rodar de novo sem problemas). Conferir: `systemctl list-timers liquido-radar.timer` mostra a próxima execução às 8h ou 23h.
+- [ ] **Step 4:** abrir `https://<maquina>.<rede>.ts.net/radar` no PC e no iPhone; tocar `Atualizar agora` uma vez (a primeira carga baixa os zips da CVM e pode levar um ou dois minutos); conferir o item `Radar` na barra inferior do iPhone e a data dos dados no cabeçalho.
+- [ ] **Step 5:** enviar `precos-cri-cra.csv` pelo botão `Enviar preços de CRI/CRA` e conferir que CRA/CRI ganham `% do par` e taxa indicativa.

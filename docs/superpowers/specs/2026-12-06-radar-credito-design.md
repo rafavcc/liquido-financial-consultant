@@ -191,6 +191,10 @@ informe anterior e não estão no atual (quem só atrasou a entrega continua inc
 Tipo; indexador; "vence até" (opcional, usando o horizonte do Comparador); "só os que posso comprar"
 (público em geral; **desligado por padrão**, o usuário quer ver tudo); "esconder em atraso" (desligado).
 
+**Prazo máximo (decisão do usuário, 2026-12-06):** títulos que vencem em mais de 10 anos (ou sem vencimento) não
+aparecem na lista nem em "o que mudou". O limite fica em `Settings` (`radar_prazo_maximo_anos`, padrão 10) e o
+cabeçalho mostra a data de corte. O detalhe de um título continua acessível pelo código.
+
 ### 5.7 O que mudou
 Cada fonte é comparada com a **sua** foto anterior: ANBIMA com o dia útil anterior (e, no painel, também com
 5 dias úteis antes); CVM com o informe do mês anterior; arquivo exportado com o envio anterior. O selo da linha
