@@ -118,7 +118,7 @@ Comparar `valor` com `Decimal(esperado)` por igualdade numérica.
 - Produces:
   - `class FonteNaoEncontrada(Exception)` (404).
   - `class RadarFetchers(Protocol): def download(self, url: str) -> bytes: ...`; `HttpRadarFetchers(client: httpx.Client)` (timeout 120 s, `follow_redirects=True`, User-Agent da seção Global Constraints, 404 → `FonteNaoEncontrada`); `FixtureRadarFetchers(dir: Path)` (serve o arquivo cujo nome é o último segmento do caminho da URL, sem query; `caracteristicas_e.asp` → `snd.txt`; inexistente → `FonteNaoEncontrada`).
-  - `class EntradaRadar(BaseModel)` (em `radar_models.py`): `anbima`, `anbima_anterior`, `anbima_5du: ArquivoAnbima | None`; `incentivadas: dict[str, bool] | None`; `cvm: list[CertificadoCvm]` (3 meses mais recentes de cada tipo); `ofertas: list[OfertaCvm]`; `precos: list | None = None`; `precos_anterior: list | None = None` (preenchidos na Task 10).
+  - `class EntradaRadar(BaseModel)` (em `radar_models.py`): `anbima`, `anbima_anterior`, `anbima_5du: ArquivoAnbima | None`; `incentivadas: dict[str, bool] | None`; `cvm: list[CertificadoCvm]` (3 meses mais recentes de cada tipo); `ofertas: list[OfertaCvm]`; `precos: Any = None`; `precos_anterior: Any = None` (a Task 10 troca para `ArquivoPrecos | None` e os preenche; até lá ficam None).
   - `class RadarService(repo, fetchers: RadarFetchers, cal: BusinessCalendar, now: Callable[[], datetime], lock: threading.RLock)`: `refresh(hoje: date, force: bool = False) -> list[StatusFonte]`; `carregar_entrada(hoje: date) -> EntradaRadar`; `historico(codigo: str) -> list[PontoHistorico]`.
   - `Container` ganha `radar: RadarService` e `radar_today_fn: Callable[[], date]` (env `LIQUIDO_RADAR_HOJE=AAAA-MM-DD` fixa a data, para o e2e); fixtures por env `LIQUIDO_RADAR_FIXTURES` (como `LIQUIDO_MARKET_FIXTURES`).
 - Regras de `refresh`:
@@ -259,10 +259,62 @@ Comparar `valor` com `Decimal(esperado)` por igualdade numérica.
 - [ ] **Step 4:** `npm test && npm run build && npx playwright test --trace off` passam.
 - [ ] **Step 5:** commit `feat(radar): detalhe do título, limites nas configurações e e2e`.
 
-### Task 10: Preços de CRI/CRA pelo arquivo exportado do ANBIMA Data — **BLOQUEADA**
+### Task 10: Preços de CRI/CRA pelo arquivo exportado do ANBIMA Data
 
-Bloqueada até o usuário mandar um arquivo exportado (spec 3.5 e 8). Ao destravar, o orquestrador completa esta tarefa com o formato real; o esqueleto fica decidido:
+Formato real na spec 3.5. Fixture: `backend/tests/fixtures/radar/precos_cri_cra.csv` (25 linhas recortadas do arquivo do usuário, 03/12 e 04/12, Windows-1252, CRLF).
 
-**Files:** Create `backend/app/data/anbima_data_precos.py`; Modify `backend/app/api/radar.py`, `backend/app/data/radar.py`, `backend/app/domain/radar.py`, `frontend/src/pages/Radar.tsx`; fixture = o arquivo do usuário, recortado.
+**Files:**
+- Create: `backend/app/data/anbima_data_precos.py`
+- Modify: `backend/app/domain/radar_models.py`, `backend/app/data/radar.py`, `backend/app/domain/radar.py`, `backend/app/api/radar.py`, `frontend/src/lib/radar.ts`, `frontend/src/pages/Radar.tsx`
+- Test: `backend/tests/data/test_anbima_data_precos.py`, `backend/tests/data/test_radar_service.py`, `backend/tests/domain/test_radar.py`, `backend/tests/api/test_radar_api.py`, `frontend/src/lib/radar.test.ts`, `frontend/e2e/radar.spec.ts`
 
-**Interfaces:** `class PrecoCertificado(BaseModel): codigo: str; data: date; taxa: Taxa; pu: Decimal | None; pct_par: Decimal | None`; `parse_precos(conteudo: bytes, nome_arquivo: str) -> list[PrecoCertificado]` (colunas extras ignoradas; coluna obrigatória ausente → `ValueError` com mensagem pt-BR nomeando a coluna); `POST /api/radar/precos` (multipart `arquivo`) grava foto `anbima_cri_cra` com `data_ref` = data dos preços e histórico; `EntradaRadar.precos`/`precos_anterior` passam a vir da última/penúltima foto; em `montar_titulos`, CRA/CRI com preço usam `INDICATIVA` (some `SEM_PRECO`, entra `DADO_ANTIGO` pelo `radar_dias_precos_antigo`), títulos só do arquivo entram sem dados da CVM; mudanças comparam com o envio anterior. UI: botão `Enviar preços de CRI/CRA` no Radar.
+**Interfaces:**
+- Consumes: `parse_taxa` e `Taxa` (Task 1); `RadarRepository` (Task 3); `RadarService`, `EntradaRadar` (Task 4); `montar_titulos`, `calcular_mudancas` (Tasks 5–6).
+- Produces:
+  - Em `radar_models.py`: `class PrecoCertificado(BaseModel)`: `codigo: str`, `tipo: Literal["CRA", "CRI"]`, `devedor: str | None` (de `Risco de Crédito`, sem espaços nas pontas; vazio → None), `securitizadora: str`, `vencimento: date | None` (ano 9999 → None), `indexador_texto: str` (o texto original; vazio → `""`), `taxa: Taxa` (indexador do texto do índice, valor = Taxa Indicativa), `taxa_compra`, `taxa_venda`, `desvio_padrao`, `pu`, `pct_par`, `duration_du`, `pct_reune: Decimal | None`, `referencia_ntnb: date | None`. `class ArquivoPrecos(BaseModel): data: date; titulos: list[PrecoCertificado]`.
+  - `anbima_data_precos.parse_precos(conteudo: bytes) -> list[ArquivoPrecos]` — um por `Data de Referência`, crescente.
+  - `RadarService.importar_precos(conteudo: bytes, hoje: date) -> ImportacaoPrecos`; `class ImportacaoPrecos(BaseModel): datas: list[date]; novas: list[date]; titulos: int` (títulos do dia mais recente).
+  - `POST /api/radar/precos` (multipart, campo `arquivo`) → `ImportacaoPrecos`; arquivo inválido → 422 `{"detail": "<mensagem pt-BR>"}`; mais de 5 MB → 413 `{"detail": "Arquivo maior que 5 MB"}`.
+- Regras do parser:
+  - Decodificar: UTF-8 (tirando BOM) e, se falhar, Windows-1252. Aceitar `\r\n` e `\n`; ignorar linhas em branco.
+  - Cabeçalho: comparar nomes sem acento, em minúsculas, com espaços colapsados e aparados. Obrigatórias: `data de referencia`, `codigo`, `vencimento`, `indice / correcao`, `taxa indicativa`, `pu`, `% pu par / % vne`. Faltando → `ValueError("Coluna obrigatória ausente no arquivo: <nome original>")`. As demais, se ausentes, ficam None. Sem linha de dados → `ValueError("O arquivo não tem nenhuma linha de preços")`.
+  - Índice vazio → `Taxa(indexador="PRE", valor=...)`; senão `parse_taxa(texto)` e troca o valor pela Taxa Indicativa. Conversão do número para fração: `% do DI` e todos os outros = número / 100 (`101,0402` → `1.010402`; `4,4101` → `0.044101`; `-0,069` → `-0.00069`). Taxa Indicativa vazia → `valor=None`.
+  - `% PU Par` / 100 (`54,15` → `0.5415`); `% Reune` sem o `%`, / 100; `Duration` em dias úteis, como está.
+  - Código repetido no mesmo dia → `ValueError` nomeando o código e a data (não acontece no exemplo; se acontecer, queremos saber).
+- Regras do serviço (`importar_precos`): para cada `ArquivoPrecos`, comparar o `sha256` do JSON canônico com o da foto `anbima_cri_cra` daquela data (guardado no payload); igual → pula; diferente ou nova → `save_snapshot` + `save_historico` (`codigo`, `taxa.valor`, `pct_par`) e entra em `novas`. Datas após `hoje` → `ValueError("O arquivo tem datas no futuro: dd/mm/aaaa")`. `save_ok("anbima_cri_cra", sha256 do arquivo, agora)`. O upload não chama nenhum fetcher. `carregar_entrada`: `precos` = foto mais recente, `precos_anterior` = a anterior a ela.
+- Regras do radar (`montar_titulos`), para cada CRA/CRI do arquivo mais recente:
+  - Com linha da CVM vigente: mantém os dados da CVM (público, classe, atraso) e acrescenta o preço. Sem linha da CVM: entra com `publico=None`, `em_atraso=False`, tipo pelo prefixo do código.
+  - `emissor` = `devedor` do arquivo; se None, o da CVM; se nenhum, a securitizadora.
+  - Com `taxa.valor`: `taxa_origem="INDICATIVA"`, `data_taxa` = data do arquivo, `com_preco=True`, sem `SEM_PRECO`. Sem `taxa.valor`: taxa de emissão (CVM, ou o texto do índice do arquivo via `parse_taxa`), `SEM_PRECO`; `pct_par` do arquivo é usado mesmo assim.
+  - Alertas do arquivo, com os mesmos limites das debêntures: `PRECO_ABAIXO_PAR` (`pct_par < radar_limite_pct_par`), `TAXA_INCERTA` (`desvio_padrao > radar_limite_desvio`), `POUCO_NEGOCIADO` (`pct_reune` None). `DADO_ANTIGO` se dias corridos desde a data do arquivo > `radar_dias_precos_antigo`.
+  - Títulos da CVM ausentes do arquivo continuam como antes (taxa de emissão, `SEM_PRECO`).
+  - `calcular_mudancas`: CRA/CRI comparam `precos` com `precos_anterior` (novos, saíram, taxa, queda de `% PU Par`), como a ANBIMA. Primeiro envio: nada é novo nem saiu.
+  - `RadarView.data_precos` = data do arquivo mais recente. `TituloDetalhe` ganha `preco: PrecoCertificado | None`; o histórico de CRA/CRI vem da fonte `anbima_cri_cra`.
+
+- [ ] **Step 1: testes que falham.**
+  - `test_anbima_data_precos.py` sobre a fixture: 2 arquivos, datas `[date(2026,12,3), date(2026,12,4)]`; 12 títulos em 04/12 e 13 em 03/12; e:
+
+```python
+p = {t.codigo: t for t in arquivos[1].titulos}  # 04/12
+assert p["CRA024004H7"].taxa == Taxa(indexador="DI_PCT", valor=D("1.010402"))
+assert p["CRA024009Q2"].taxa == Taxa(indexador="DI_SPREAD", valor=D("0.044101"))
+assert p["23K0018401"].taxa_venda == D("-0.00069")
+assert p["21H1078699"].taxa == Taxa(indexador="IPCA", valor=D("0.113503"))
+assert p["21H1078699"].pct_par == D("0.9032") and p["21H1078699"].pct_reune == D("0.05")
+assert p["21H1078699"].referencia_ntnb == date(2028, 8, 15) and p["21H1078699"].tipo == "CRI"
+assert p["23F2455004"].taxa == Taxa(indexador="PRE", valor=D("0.169041"))
+assert p["CRA019003V2"].taxa.valor is None and p["CRA019003V2"].pct_par == D("0.5415")
+assert p["26H2945764"].vencimento is None and p["26H2945764"].pu is None
+assert p["CRA0230073N"].devedor == "J. MACÉDO S.A." and p["25H0243071"].devedor is None
+assert p["CRA024009Q2"].securitizadora.startswith("ECO SECURITIZADORA")
+```
+  - Mesmo conteúdo recodificado em UTF-8 com BOM e com `\n` → mesmo resultado. Sem a coluna `Taxa Indicativa` → `ValueError` cuja mensagem contém `"Taxa Indicativa"`. Só cabeçalho → a mensagem de arquivo vazio. Código duplicado no mesmo dia → `ValueError` com o código.
+  - `test_radar_service.py`: `importar_precos(fixture, hoje=date(2026,12,6))` → `novas == [03/12, 04/12]`; segunda vez → `novas == []`, sem regravar (`criado_em` igual); `historico("21H1078699")` tem 2 pontos; datas no futuro → erro; nenhum fetcher chamado.
+  - `test_radar.py`: com `precos` da fixture: `21H1078699` tem `taxa_origem == "INDICATIVA"`, `taxa == D("0.113503")`, `com_preco`, sem `SEM_PRECO`, e mantém os dados da CVM; `CRA019003V2` tem `SEM_PRECO` e `PRECO_ABAIXO_PAR`; `CRA024009Q2` (só no arquivo) entra como `CRA`, `ir == "ISENTO"`, `publico is None`, `PRECO_ABAIXO_PAR`; `22K0934880` tem `TAXA_INCERTA`; `CRA0230073N.emissor == "J. MACÉDO S.A."`; `CRA021003KP` continua `EMISSAO` e `SEM_PRECO`; `DADO_ANTIGO` em CRA/CRI com preço quando `hoje = date(2026,12,14)`.
+  - `calcular_mudancas` com 04/12 contra 03/12: `CRA02300MOP` saiu; nenhum novo (24D3313888 só ganhou preço); sem `precos_anterior` nada é novo.
+  - `test_radar_api.py`: `POST /api/radar/precos` com a fixture → 200, `datas == ["2026-12-03", "2026-12-04"]`; depois `GET /api/radar` tem `data_precos == "2026-12-04"` e `21H1078699` com `"taxa": "0.113503"`; arquivo sem coluna → 422 com a mensagem; 6 MB → 413.
+- [ ] **Step 2:** `uv run pytest tests/data/test_anbima_data_precos.py tests/data/test_radar_service.py tests/domain/test_radar.py tests/api/test_radar_api.py -q` → falham.
+- [ ] **Step 3: implementar** o parser, `importar_precos`, as regras no radar e a rota. Limite de 5 MB lido do corpo antes de parsear.
+- [ ] **Step 4:** passam; suíte inteira passa.
+- [ ] **Step 5: UI.** No Radar, botão `Enviar preços de CRI/CRA` (input de arquivo `.csv`); ao enviar, mostra `Preços de dd/mm/aaaa a dd/mm/aaaa importados (N dias novos)` ou a mensagem de erro do servidor; recarrega a lista. Ao lado da data dos dados: `Preços de CRI/CRA: dd/mm/aaaa`, ou `Preços de CRI/CRA: nenhum arquivo enviado`. Vitest para o texto de confirmação; e2e envia a fixture e vê `21H1078699` no grupo com preço. `npm test && npm run build && npx playwright test --trace off` passam.
+- [ ] **Step 6:** commit `feat(radar): preços de CRI/CRA pelo arquivo exportado do ANBIMA Data`.

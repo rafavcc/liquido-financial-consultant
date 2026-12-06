@@ -100,9 +100,26 @@ quase não acompanha.
 ### 3.5 ANBIMA Data — exportação manual de CRI/CRA
 - A API do ANBIMA Data exige token de reCAPTCHA (401 `token cannot be blank`). **Não é contornada.**
 - O usuário exporta a lista de preços de CRI/CRA no navegador e envia o arquivo numa área de upload do Radar.
-- **O formato ainda não é conhecido**: o usuário vai mandar um exemplo, que vira fixture. O parser tolera colunas
-  extras e reclama, em pt-BR, de colunas que faltam.
+- Formato (exemplo do usuário, `precos-cri-cra.csv`, exportado em 2026-12-06):
+  - CSV `;`, Windows-1252, decimal com vírgula, datas `dd/mm/aaaa`. O cabeçalho tem espaços em volta dos `;`
+    e um espaço no fim: `Data de Referência ; Risco de Crédito ; Emissor ; Série ; Emissão ; Código ; Vencimento ;
+    Índice / Correção ; Taxa Compra ; Taxa Venda ; Taxa Indicativa ; Desvio Padrão ; PU ; % PU Par / % VNE ;
+    Duration ; Referência NTNB ; % Reune`.
+  - **Um arquivo traz 5 dias úteis** (30/11 a 04/12 no exemplo), uma linha por título por dia, algumas centenas
+    de títulos por dia (só os que a ANBIMA precifica; a CVM lista ~3.600).
+  - Não há coluna de tipo: código que começa com `CRA` é CRA; o resto é CRI.
+  - `Risco de Crédito` é o devedor (Raízen, Sendas...); `Emissor` é a securitizadora. Vem com espaços nas
+    pontas, nomes cortados e às vezes vazio.
+  - `Índice / Correção`: `100% do DI`, `100,5% do DI`, `DI + 0,35%`, `IPCA + 6,2%`, `IPCA + 0%` ou **vazio**.
+    As linhas com índice vazio têm taxas de 13–21% a.a., nível de prefixado: vazio = prefixado.
+  - As taxas seguem o índice: `% do DI` → percentual do DI (`101,0402` = 101,04% do DI); `DI +` → spread;
+    `IPCA +` → taxa real; prefixado → taxa nominal. Pode haver spread negativo (`-0,069`).
+  - Campo sem valor = vazio. Há linhas só com PU e `% PU Par` (Raízen a 54% do par, sem taxa) e linhas sem nada.
+  - `% Reune` vem com `%` (`5%`). `Referência NTNB` é data. `Vencimento` `31/12/9999` = sem vencimento.
+- O parser casa as colunas pelo nome sem acento, caixa ou espaços, ignora colunas extras e reclama, em pt-BR, de
+  coluna que falta. Aceita UTF-8 (com ou sem BOM) caso o arquivo seja salvo de novo no Excel.
 - Junção com a CVM pelo código B3. Título que está só no arquivo entra mesmo assim, sem dados da CVM.
+- Frequência: como o arquivo cobre 5 dias úteis, exportar uma vez por semana já não deixa buraco no histórico.
 
 ## 4. Abordagens consideradas
 
@@ -221,5 +238,4 @@ devedor, concentração, garantias), o histórico da taxa indicativa (gráfico s
 - O Radar é uma página própria; `/mercado` (índices e Tesouro) não muda. Abrir o Radar usa só dados já guardados.
 
 ## 8. Pendências
-- Exemplo do arquivo exportado do ANBIMA Data (CRI/CRA): o usuário vai mandar. Só bloqueia a tarefa do parser
-  do upload.
+- (nenhuma: o exemplo do arquivo exportado chegou em 2026-12-06; ver 3.5)
