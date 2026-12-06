@@ -72,13 +72,23 @@ quase não acompanha.
     (`Cinco_/Dez_/Vinte_Maiores_Devedores`), garantias, pré-pagamentos.
 - Junção entre CSVs: `CNPJ_Emissora` + `Codigo_Identificacao_Certificado` + `Data_Referencia`.
 - Usar sempre a `Data_Referencia` mais recente de cada título e a `Versao` mais alta (reenvios).
-- Out/2026: 1.114 CRAs; 1.023 adimplentes e 102 em atraso; 319 para público em geral.
+- Out/2026: 1.114 CRAs (1.023 adimplentes, 102 em atraso, 319 para público em geral); 2.493 CRIs (2.191
+  adimplentes, 302 em atraso, 341 para público em geral).
+- **O CRI difere do CRA**: no lugar de `direitos_creditorios` vem `creditos`, onde `Concentracao` é texto
+  (`Concentrado`/`Pulverizado`) e não há `Maior_Devedor`. No CRA, `Maior_Devedor` é fração (1.00 = 100%).
+  `Duration_Carteira` é texto livre. Números em ponto decimal; taxas com vírgula.
+- `Codigo_CETIP` pode se repetir no mesmo mês (séries com ISIN diferentes): fica a linha de `Versao` mais alta e,
+  no empate, a primeira.
+- `Taxa_Juros` é texto livre e variado (`IPCA + 6,3104% a.a.`, `IPCA+ 7,5% a.a`, `6,5 a.a + IPCA`,
+  `100% CDI + 8% a.a.`, `CDI + 1,5%`, `DI + 2%`, `110% do CDI`, `PRÉ 12% a.a`, `12% a.a.`, `IGP-M + 11,0%`).
 
 ### 3.3 CVM Ofertas públicas
 - URL: `https://dados.cvm.gov.br/dados/OFERTA/DISTRIB/DADOS/oferta_distribuicao.zip`, arquivo `oferta_resolucao_160.csv`.
-- Usados: `Tipo_Ativo`, `Nome_Emissor`, `Data_Registro_Oferta`, `Data_Vencimento`, `Juros`,
-  `Atualizacao_Monetaria`, `Oferta_Incentivo_Fiscal`, `Serie`, `Emissao`, valor total.
-- No Radar aparecem como "ofertas novas" em "O que mudou" (não têm código B3 ainda, ficam numa lista própria).
+- Usados: `Numero_Processo`, `Valor_Mobiliario` (só `Debêntures`, `Certificados de Recebíveis Imobiliários`,
+  `Certificados de Recebíveis do Agronegócio`), `Nome_Emissor`, `Data_Registro`, `Status_Requerimento`,
+  `Publico_alvo` (`Público Geral` / `Qualificado` / `Profissional`), `Valor_Total_Registrado`,
+  `Titulo_incentivado` (`S`/`N`/vazio), `Identificacao_devedores_coobrigados`.
+- **Não traz taxa nem vencimento.** No Radar aparecem numa lista própria de "ofertas novas" (sem código B3 ainda).
 
 ### 3.4 SND — cadastro de debêntures (Lei 12.431)
 - URL: `https://www.debentures.com.br/exploreosnd/consultaadados/emissoesdedebentures/caracteristicas_e.asp?tip_deb=publicas`
@@ -144,7 +154,7 @@ calculado com a taxa de emissão (uma emissão antiga de IPCA+9% não pode apare
 | Só qualificados / Só profissionais | CVM `Tipo_Oferta` |
 | Subordinada / Mezanino | CVM `Classe` |
 | Preço abaixo do par | `% PU Par` < limite (padrão 90%) |
-| Resgate antecipado / cláusula em exercício | `(*)` / `(**)` no nome |
+| Cláusula de resgate em exercício | `(**)` no nome |
 | Pouco negociado | sem `% Reune` |
 | Taxa incerta | desvio padrão acima do limite (padrão 0,5 p.p.) |
 | Sem preço de mercado | CRA/CRI sem arquivo da ANBIMA |
@@ -152,10 +162,13 @@ calculado com a taxa de emissão (uma emissão antiga de IPCA+9% não pode apare
 
 Os limites ficam em `Settings` (regra 5 do CLAUDE.md).
 
+`(*)` (tem cláusula de resgate antecipado) **não é alerta**: é comum demais (a prévia com dados reais mostrou que
+derrubava quase tudo). Aparece como rótulo informativo "pode ser resgatada antes".
+
 ### 5.5 Quais CRA/CRI entram
 Da CVM entram os títulos cuja última `Data_Referencia` está entre os 2 meses mais recentes do arquivo (tolera quem
-entrega atrasado) e cujo `Data_Vencimento` não passou. "Saíram" (CVM) = estavam no informe anterior e não estão no
-atual, ou venceram.
+entrega atrasado) e cujo `Data_Vencimento` não passou. "Saíram" (CVM) = estavam no conjunto incluído pela regra acima no
+informe anterior e não estão no atual (quem só atrasou a entrega continua incluído).
 
 ### 5.6 Filtros
 Tipo; indexador; "vence até" (opcional, usando o horizonte do Comparador); "só os que posso comprar"
@@ -169,7 +182,7 @@ Cada fonte é comparada com a **sua** foto anterior: ANBIMA com o dia útil ante
 - taxa indicativa que mudou mais que o limite (padrão 0,5 p.p.);
 - preço que caiu mais que o limite (padrão 5%), medido em `% PU Par` (o PU cai sozinho a cada pagamento de juros e amortização);
 - título que passou a `Em atraso` (entre informes da CVM);
-- ofertas públicas registradas desde a foto anterior (o v1 não guarda "última visita").
+- ofertas públicas registradas nos últimos N dias (padrão 30, em `Settings`).
 
 ### 5.8 Detalhe do título
 Abre ao tocar na linha: todos os campos da fonte, os dados de saúde da CVM (inadimplência por faixa, maior
@@ -198,7 +211,8 @@ devedor, concentração, garantias), o histórico da taxa indicativa (gráfico s
 - Histórico guardado para sempre, só com os campos que o detalhe e as diferenças usam (dezenas de MB por ano).
 - "Só os que posso comprar" e "esconder em atraso" desligados por padrão.
 - Limites de alerta padrão: preço < 90% do par, desvio > 0,5 p.p., mudança de taxa > 0,5 p.p., queda de preço > 5%.
-- Ofertas novas numa lista à parte, sem prêmio (não há taxa de mercado nem código B3 ainda).
+- Ofertas novas numa lista à parte, sem prêmio (não há taxa de mercado nem código B3 ainda), dos últimos 30 dias.
+- `(*)` vira rótulo informativo, não alerta (5.4).
 - Títulos sem preço de mercado num grupo separado, abaixo dos que têm (5.2).
 - IR de debênture pelo SND, só por código exato (5.3).
 - CDI para o prêmio de `% do DI`: `selic_meta − spread_cdi_selic` (o snapshot de mercado não tem CDI).
