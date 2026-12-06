@@ -6,6 +6,7 @@ import pytest
 
 from app.data.anbima_debentures import decode, parse_debentures
 from app.domain.radar_models import Taxa
+from app.domain.radar_taxa import parse_taxa
 
 FIXTURE = Path(__file__).parent.parent / "fixtures" / "radar" / "db261204.txt"
 
@@ -67,8 +68,25 @@ def test_ipca(arquivo):
     assert t.taxa == Taxa(indexador="IPCA", valor=Decimal("0.166828"))
     assert t.pct_par == Decimal("0.463604")
     assert t.referencia_ntnb == "15/05/2033"
+    # taxa.valor é a taxa indicativa de mercado (retorno real total), não o spread contratado do texto
+    assert t.taxa.valor != parse_taxa(t.indexador_texto).valor
 
 
 def test_sem_cabecalho():
     with pytest.raises(ValueError, match="arquivo da ANBIMA sem cabeçalho"):
         parse_debentures("qualquer coisa\nsem nada", date(2026, 12, 4))
+
+
+def test_fixture_sem_linhas_ignoradas(arquivo):
+    assert arquivo.linhas_ignoradas == []
+
+
+def test_linhas_invalidas_ficam_registradas():
+    texto = decode(FIXTURE.read_bytes()).rstrip("\r\n") + "\r\n"
+    texto += "CURTO1@SO ISSO@01/01/2030\r\n"
+    texto += "DATA01@EMPRESA X@31/02/2030@DI + 1%@1@1@1@1@1@1@1000@100@100@@\r\n"
+    texto += "NUM001@EMPRESA Y@01/01/2030@DI + 1%@1@1@12,5a@1@1@1@1000@100@100@@\r\n"
+    texto += "\r\nRODAPE SEM ARROBA\r\n"
+    arq = parse_debentures(texto, date(2026, 12, 4))
+    assert len(arq.titulos) == 10
+    assert arq.linhas_ignoradas == ["CURTO1", "DATA01", "NUM001"]

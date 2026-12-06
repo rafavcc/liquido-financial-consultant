@@ -9,6 +9,8 @@ Indexador = Literal["IPCA", "DI_SPREAD", "DI_PCT", "PRE", "IGPM", "OUTRO"]
 
 class Taxa(BaseModel):
     indexador: Indexador
+    # Fração cujo significado depende de quem produz: parse_taxa devolve o contratado (spread ou % do DI do texto);
+    # o arquivo da ANBIMA devolve a taxa indicativa de mercado.
     valor: Decimal | None  # fração (0.063104 = 6,3104% a.a.; DI_PCT: 1.1465 = 114,65% do DI)
 
 
@@ -17,6 +19,7 @@ class DebentureAnbima(BaseModel):
     emissor: str
     vencimento: date
     indexador_texto: str
+    # valor = taxa indicativa de mercado do arquivo da ANBIMA (IPCA: retorno real total), não o spread de indexador_texto.
     taxa: Taxa
     taxa_compra: Decimal | None
     taxa_venda: Decimal | None
@@ -35,3 +38,4 @@ class DebentureAnbima(BaseModel):
 class ArquivoAnbima(BaseModel):
     data: date
     titulos: list[DebentureAnbima]
+    linhas_ignoradas: list[str] = []  # código (ou 40 primeiros caracteres) das linhas inválidas
