@@ -44,8 +44,10 @@ cd frontend && npx playwright test --trace off     # e2e (offline, com fixtures)
    máquina do usuário e dividem a RX 9060 XT; dois modelos ao mesmo tempo já derrubaram o Windows.
    - **Strata é o preferido** (decisão do usuário, 2026-12-07; spec `2026-12-07-strata-design.md`):
      `STRATA_BASE_URL` (`http://192.168.0.33:8081/v1`) + `STRATA_API_KEY`; usa o modelo que estiver
-     carregado (hoje `inkling-2-mini-sq-15`, com visão). Pedido sem `response_format` (o json_schema trava o
-     Strata) e com `reasoning_effort: "none"`. O Unsloth (`LLM_BASE_URL`) só é chamado quando o Strata
+     carregado (hoje `inkling-2-mini-sq-15`, com visão). Pedido sem `response_format` e com
+     `reasoning_effort: "none"`. Gargalo: o leitor de imagem do Strata roda na CPU (imagem nova > 7 min) e
+     não para quando o pedido é cancelado; log por pedido em
+     `%LOCALAPPDATA%\Strata\runtime\launch-<preset>.server.log`. O Unsloth (`LLM_BASE_URL`) só é chamado quando o Strata
      recusa a conexão ou não tem modelo carregado; Strata lento, com erro ou recusando a chave → erro,
      **nunca** Unsloth. Ninguém chama `/load`/`/unload` do Strata.
    - Ninguém (código, script ou agente) chama `/load`, `/unload` ou qualquer rota que mude configuração

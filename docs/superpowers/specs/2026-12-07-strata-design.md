@@ -16,13 +16,18 @@ preferido para ler prints. Se o Strata não estiver acessível, a importação u
   O Strata serve um modelo por execução; não troca de modelo pelo campo `model` do pedido.
 - Thinking: o template do Inkling usa `reasoning_effort`; `"none"` desliga (0 tokens de raciocínio).
   `chat_template_kwargs.enable_thinking` não tem efeito.
-- **`response_format` json_schema trava o Strata**: o pedido ficou em "reading the prompt" (3021 tokens,
-  0 gerados) até o timeout de 300 s. Sem ele, o JSON veio válido.
-- Print `btg-web-cri-cra-ipca.png` (9 CRI/CRA): 71/72 campos certos (erro: "FS FORESTAL"), 86 s,
-  26,7 tokens/s. O Strata lê imagens na CPU (log: "picture reader: CPU", placa < 24 GB) e usa a 9060 XT
-  para o modelo (`cu_count 16`).
-- O log do motor (`%LOCALAPPDATA%\Strata\launch\<preset>.engine.log`) só registra a inicialização, sem
-  pedidos.
+- **Correção (log do servidor, 2026-12-07 tarde):** o `response_format` não era a causa. O Strata aceita
+  json_schema (só confere que é um objeto JSON: falta o pacote `jsonschema` nele). O que demora é o
+  **leitor de imagem na CPU**: uma imagem nova (~0,8 MP depois de reduzida) passou de 7 min em
+  "reading the prompt" sem progresso, enquanto prompts de texto de 30 mil tokens levam segundos. Cancelar
+  o pedido não interrompe o leitor: ele segura o motor (um slot) e os pedidos seguintes esperam.
+  A mesma imagem lida de novo sai rápido (prompt em 10 s), aparentemente por cache.
+- Print `btg-web-cri-cra-ipca.png` (9 CRI/CRA), já em cache: 71/72 campos certos (erro: "FS FORESTAL"),
+  86 s de resposta a 26,7 tokens/s. A 9060 XT roda o modelo (`cu_count 16`); a imagem vai para a CPU
+  (log: "picture reader: CPU", placa < 24 GB; `--vision gpu` força a placa).
+- Logs: `%LOCALAPPDATA%\Strata\launch\<preset>.engine.log` (só inicialização) e
+  `%LOCALAPPDATA%\Strata\runtime\launch-<preset>.server.log` (cada pedido, fase e tempo).
+- Mantido sem `response_format` no Strata: não ajuda (validação fraca) e o pedido fica igual ao testado.
 
 ## 3. Regra de segurança da VRAM
 
