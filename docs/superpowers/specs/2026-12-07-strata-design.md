@@ -1,6 +1,11 @@
-# Strata como servidor LLM preferido (Unsloth como reserva) — Design
+# Strata como servidor LLM opcional (Gemma 4 no Unsloth é o padrão) — Design
 
 Data: 2026-12-07. Complementa `2026-11-23-importacao-prints-design.md` §3 e §6.
+
+> **Status (2026-12-07, decisão do usuário): Strata desligado.** A importação usa o Gemma 4 26B-A4B no
+> Unsloth. Na comparação (§7) o Gemma acertou 85/85 campos e o Strata 84/85, e o Strata levou ~435 s por print contra
+> ~20 s do Gemma. O código do Strata fica, inerte: só é usado se `STRATA_BASE_URL` for definido.
+> Antes de religar, refaça a comparação (§7) e confira que o leitor de imagem do Strata ficou rápido.
 
 ## 1. Pedido
 
@@ -21,7 +26,10 @@ preferido para ler prints. Se o Strata não estiver acessível, a importação u
   **leitor de imagem na CPU**: uma imagem nova (~0,8 MP depois de reduzida) passou de 7 min em
   "reading the prompt" sem progresso, enquanto prompts de texto de 30 mil tokens levam segundos. Cancelar
   o pedido não interrompe o leitor: ele segura o motor (um slot) e os pedidos seguintes esperam.
-  A mesma imagem lida de novo sai rápido (prompt em 10 s), aparentemente por cache.
+  A mesma imagem lida de novo sai rápido (prompt em 10 s), e uma imagem quase igual a outra já lida também
+  (`xp-web-tabela-cdb-b` depois da `-a`: 139 s); imagem nova sempre custa 7–10 min, qualquer que seja o
+  tamanho. Pouca RAM no Windows (WSL + Strata ocupando ~28 de 32 GB) piora, mas não é a causa: com 5 GB
+  livres a imagem nova continuou levando o mesmo tempo, com um núcleo de CPU ocupado.
 - Print `btg-web-cri-cra-ipca.png` (9 CRI/CRA), já em cache: 71/72 campos certos (erro: "FS FORESTAL"),
   86 s de resposta a 26,7 tokens/s. A 9060 XT roda o modelo (`cu_count 16`); a imagem vai para a CPU
   (log: "picture reader: CPU", placa < 24 GB; `--vision gpu` força a placa).
@@ -67,3 +75,25 @@ inválido), exceto: `model` = id carregado, `reasoning_effort: "none"`, **sem** 
   Unsloth é o escolhido.
 - Uma chamada de cada vez **para os dois servidores juntos** (um único lock).
 - `python -m app.imports.eval` usa a mesma escolha.
+
+## 7. Comparação e decisão (2026-12-07)
+
+`python -m app.imports.eval --servidor strata|unsloth` e `--comparar`, nos mesmos 13 prints de
+calibração (7 com gabarito), um servidor de cada vez, `LLM_TIMEOUT_S=900`. Unsloth medido sozinho
+(segunda rodada com `--refazer`, tempos iguais à primeira).
+
+| | Strata `inkling-2-mini-sq-15` | Unsloth `gemma-4-26B-A4B-it-GGUF` (`UD-IQ3_XXS`) |
+|---|---|---|
+| Campos certos | 84/85 (99%): "FS FORESTAL" | **85/85 (100%)** |
+| Mediana por print | 435 s | **20 s** |
+| Total, 13 prints | 4.549 s (~76 min) | **436 s (~7 min)** |
+| Tabela densa (15 ofertas) | 605 s | 80 s |
+| Ofertas lidas | iguais em 12 dos 13 prints (o Strata leu uma oferta a mais, descartada, num print do BTG) | |
+
+Os prints rápidos do Strata (47–139 s) eram imagens já vistas ou quase iguais; em importação real toda
+imagem é nova, então um lote de 30 prints levaria ~4 h no Strata contra ~10 min no Gemma.
+
+**Decisão do usuário:** importação no Gemma 4 26B-A4B (Unsloth). `STRATA_BASE_URL` comentado no
+`liquido.env`; o código do Strata (§3–§6) continua e volta a valer se a variável for definida. Pontos a
+rever antes de religar: atualizar o Strata (motor 0.1.73 atrás do terminal 0.1.75.2, que ignora
+`--vision-reader`) ou testar `--vision gpu`, sem passar dos 16 GB de VRAM.

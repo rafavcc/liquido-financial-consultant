@@ -47,8 +47,9 @@ ENV_FILE="/etc/liquido/liquido.env"
 if [ ! -f "$ENV_FILE" ]; then
   TMP_ENV="$(mktemp)"
   cat > "$TMP_ENV" <<'ENVEOF'
-# Importação de prints por IA: preencha o Strata (preferido) e/ou o Unsloth (reserva) e reinicie
-# (sudo systemctl restart liquido). Sem nenhum dos dois, a página Importar avisa que não está configurada.
+# Importação de prints por IA: preencha o Unsloth (LLM_BASE_URL, CASA_LLM_MODEL) e reinicie
+# (sudo systemctl restart liquido). Sem ele, a página Importar avisa que não está configurada.
+# STRATA_BASE_URL/STRATA_API_KEY: opcional, deixe vazio (mais lento nos prints; ver README).
 STRATA_BASE_URL=
 STRATA_API_KEY=
 LLM_BASE_URL=

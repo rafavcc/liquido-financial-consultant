@@ -1,6 +1,7 @@
 """Cliente de visão: contrato (spec §7.3) e implementações HTTP e falsa.
 
-Strata preferido, Unsloth reserva: spec 2026-12-07-strata-design.md.
+Unsloth (Gemma 4) é o padrão. Strata é opcional: com STRATA_BASE_URL definido, entra na frente e o Unsloth
+vira reserva (spec 2026-12-07-strata-design.md; desligado desde 2026-12-07, ver §7).
 """
 
 from __future__ import annotations
@@ -333,7 +334,7 @@ class FallbackLlmClient:
 
 
 def client_from_env(http: httpx.Client, only_strata: bool = False) -> LlmClient | None:
-    """Strata (STRATA_BASE_URL) preferido; Unsloth (LLM_BASE_URL + CASA_LLM_MODEL) reserva ou único.
+    """Unsloth (LLM_BASE_URL + CASA_LLM_MODEL) sozinho; com STRATA_BASE_URL, Strata na frente e Unsloth de reserva.
 
     only_strata: sem reserva (avaliação do Strata): Strata fora vira erro, nunca Unsloth.
     """
