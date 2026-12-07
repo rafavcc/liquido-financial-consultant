@@ -290,3 +290,19 @@ export interface ImportacaoPrecos {
   novas: string[];
   titulos: number;
 }
+
+// ---------- FGC por conglomerado (dados do Bruto) ----------
+export interface FgcSugestao { cod_inst: string; nome: string; segmento: string | null; ativa: boolean; data_base: string | null }
+export interface FgcPosicao { nome: string; instituicao: string; valor: Decimal; data: string }
+export interface FgcGrupo {
+  chave: string; rotulo: string; instituicoes: string[]; vinculado: boolean; inativo: boolean;
+  total: Decimal; pct_limite: Decimal; folga: Decimal; status: "ok" | "aviso" | "acima"; posicoes: FgcPosicao[];
+}
+export interface FgcSemVinculo { nome: string; origem: "bruto" | "liquido"; total: Decimal; produtos: string[]; sugestoes: FgcSugestao[] }
+export interface FgcBase { data_base: string | null; verificado_em: string | null; erro: string | null; desatualizada: boolean }
+export interface FgcView {
+  disponivel: boolean; motivo: string | null; limite: Decimal; aviso_pct: Decimal;
+  grupos: FgcGrupo[]; sem_vinculo: FgcSemVinculo[];
+  totais: { coberto: Decimal; protegido: Decimal; teto_4_anos: Decimal; excede_teto: boolean } | null;
+  base: FgcBase | null; juncoes: { id: number; rotulo: string; membros: string[] }[];
+}

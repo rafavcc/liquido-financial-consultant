@@ -15,6 +15,13 @@ export const IconGear = () => (
   </I>
 );
 export const IconTrend = () => <I><path d="M3 17l6-6 4 4 8-8M15 7h6v6" /></I>;
+export const IconShield = () => (
+  <I>
+    <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z" />
+    <path d="M9 12l2 2 4-4" />
+  </I>
+);
+
 export const IconRadar = () => (
   <I>
     <circle cx="12" cy="12" r="9" />
