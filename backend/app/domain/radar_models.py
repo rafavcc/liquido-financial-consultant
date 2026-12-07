@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -87,3 +87,17 @@ class OfertaCvm(BaseModel):
     valor_total: Decimal | None
     incentivada: bool | None
     devedores: str  # até 300 caracteres
+
+
+class StatusFonte(BaseModel):
+    fonte: str
+    ok_em: datetime | None
+    erro: str | None
+    falhou_em: datetime | None
+    sha256: str | None
+
+
+class PontoHistorico(BaseModel):
+    data: date
+    taxa: Decimal | None
+    pct_par: Decimal | None

@@ -24,6 +24,15 @@ CREATE TABLE IF NOT EXISTS import_failures (
     id TEXT PRIMARY KEY, item_id TEXT NOT NULL, dados_parciais TEXT NOT NULL, erros TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'ABERTA'
 );
+CREATE TABLE IF NOT EXISTS radar_snapshots (
+    fonte TEXT, data_ref TEXT, payload BLOB NOT NULL, criado_em TEXT NOT NULL, PRIMARY KEY (fonte, data_ref)
+);
+CREATE TABLE IF NOT EXISTS radar_historico (
+    fonte TEXT, codigo TEXT, data_ref TEXT, taxa TEXT, pct_par TEXT, PRIMARY KEY (fonte, codigo, data_ref)
+);
+CREATE TABLE IF NOT EXISTS radar_status (
+    fonte TEXT PRIMARY KEY, sha256 TEXT, ok_em TEXT, erro TEXT, falhou_em TEXT
+);
 """
 
 
