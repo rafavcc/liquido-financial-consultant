@@ -42,6 +42,7 @@ const settings: Settings = {
   manual_ipca_by_year: {},
   market_cache_ttl_hours: 6,
   fgc_limite: "250000",
+  fgc_aviso_pct: "0.80",
   prazo_min_meses_lci: 6,
   prazo_min_meses_lci_ipca: 36,
   prazo_min_meses_lca: 6,
@@ -178,7 +179,7 @@ test("campos em reais e spread em pontos percentuais", async () => {
   const iso = await screen.findByLabelText("Isenção de custódia do Tesouro Selic (R$)");
   expect(iso).toHaveValue("10.000");
   expect(screen.getByLabelText("Spread do CDI sobre a Selic (p.p.)")).toHaveValue("0,1");
-  const fgc = screen.getByLabelText("Limite do FGC por instituição (R$)");
+  const fgc = screen.getByLabelText("Limite do FGC por conglomerado (R$)");
   await userEvent.clear(fgc);
   await userEvent.type(fgc, "300000");
   const spread = screen.getByLabelText("Spread do CDI sobre a Selic (p.p.)");
@@ -404,4 +405,15 @@ test("prazo máximo zero é recusado localmente", async () => {
   await userEvent.clear(prazo);
   await userEvent.type(prazo, "0");
   expect(salvar()).toBeDisabled();
+});
+
+test("aviso de proximidade do limite do FGC em %", async () => {
+  setup();
+  const aviso = await screen.findByLabelText("Aviso de proximidade do limite do FGC (%)");
+  expect(aviso).toHaveValue("80");
+  await userEvent.clear(aviso);
+  await userEvent.type(aviso, "85");
+  await userEvent.click(salvar());
+  await waitFor(() => expect(mocked.settings.update).toHaveBeenCalled());
+  expect(mocked.settings.update.mock.calls[0][0].fgc_aviso_pct).toBe("0.85");
 });

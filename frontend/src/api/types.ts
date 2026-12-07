@@ -132,6 +132,7 @@ export interface Settings {
   manual_ipca_by_year: Record<string, Decimal>;
   market_cache_ttl_hours: number;
   fgc_limite: Decimal;
+  fgc_aviso_pct: Decimal;
   prazo_min_meses_lci: number;
   prazo_min_meses_lci_ipca: number;
   prazo_min_meses_lca: number;
