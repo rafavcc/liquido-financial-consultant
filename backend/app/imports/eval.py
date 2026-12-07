@@ -213,6 +213,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--servidor", choices=("strata", "unsloth"),
                         help="força um servidor (aborta se ele não for o escolhido) e grava o resultado")
     parser.add_argument("--comparar", action="store_true", help="compara os resultados de strata e unsloth")
+    parser.add_argument("--refazer", action="store_true",
+                        help="com --servidor: ignora o resultado gravado (sem isso, retoma e pula os prints já lidos)")
     args = parser.parse_args(argv)
     if args.comparar:
         return _comparar()
@@ -242,7 +244,24 @@ def main(argv: list[str]) -> int:
     totals = {f: [0, 0] for f in FIELDS}
     resultados: list[dict] = []
     modelo = client.model_name()
+    dest = _results_dir() / f"{args.servidor}.json" if args.servidor else None
+
+    def save() -> None:  # a cada print: uma avaliação longa morta no meio não perde o que já leu
+        if dest is None:
+            return
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps({"servidor": args.servidor, "modelo": modelo, "data": date.today().isoformat(),
+                                    "prints": resultados}, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if dest is not None and dest.is_file() and not args.refazer:
+        anterior = json.loads(dest.read_text(encoding="utf-8"))
+        resultados = [p for p in anterior["prints"] if not p["erro"]]  # print com erro é lido de novo
+        if resultados:
+            print(f"Retomando {dest.name}: {len(resultados)} print(s) já lidos (--refazer recomeça)")
+    feitos = {p["nome"] for p in resultados}
     for img in sorted(p for p in folder.iterdir() if p.is_file()):
+        if img.name in feitos:
+            continue
         content = img.read_bytes()
         mime = detect_mime(content)
         if mime is None:
@@ -267,6 +286,7 @@ def main(argv: list[str]) -> int:
                 for f, (a, t) in compare(want, []).items():
                     totals[f][1] += t
                     item["campos"][f] = [a, t]
+            save()
             continue
         item["segundos"] = time.monotonic() - t0
         modelo = client.model_name()
@@ -279,6 +299,7 @@ def main(argv: list[str]) -> int:
         print(f"   {len(raw.ofertas)} ofertas lidas, {len(created)} interpretadas "
               f"({modelo}, {item['segundos']:.0f} s)")
         if want is None:
+            save()
             continue
         res = compare(want, [actual_fields(d) for d in created])
         for f, (a, t) in res.items():
@@ -286,14 +307,12 @@ def main(argv: list[str]) -> int:
             totals[f][1] += t
             item["campos"][f] = [a, t]
             print(f"   {f}: {a}/{t}")
+        save()
     acertos, total = sum(a for a, _ in totals.values()), sum(t for _, t in totals.values())
     if total:
         print(f"TOTAL: {acertos}/{total} campos corretos ({acertos / total:.0%})")
-    if args.servidor:
-        _results_dir().mkdir(parents=True, exist_ok=True)
-        dest = _results_dir() / f"{args.servidor}.json"
-        dest.write_text(json.dumps({"servidor": args.servidor, "modelo": modelo, "data": date.today().isoformat(),
-                                    "prints": resultados}, ensure_ascii=False, indent=2), encoding="utf-8")
+    if dest is not None:
+        save()
         print(f"Resultado gravado em {dest}")
     return 0
 

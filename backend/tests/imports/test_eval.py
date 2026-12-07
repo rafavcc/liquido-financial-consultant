@@ -232,3 +232,33 @@ def test_errored_print_counts_its_expected_fields_as_misses(tmp_path, monkeypatc
     assert ev.main([str(tmp_path / "prints"), "--servidor", "strata"]) == 0
     [p] = json.loads((tmp_path / "calibration" / "resultados" / "strata.json").read_text())["prints"]
     assert p["erro"] and p["campos"]["taxa"] == [0, 1]
+
+
+def test_results_saved_after_each_print_and_rerun_resumes(tmp_path, monkeypatch):
+    import json
+
+    import httpx
+
+    posts = []
+
+    def strata(r):
+        if r.url.path.endswith("/models"):
+            return _strata_loaded(r)
+        posts.append(1)
+        if len(posts) == 2:
+            raise KeyboardInterrupt  # morte no meio do 2º print
+        return httpx.Response(200, json={"choices": [{"message": {"content": OK_RAW}}]})
+
+    ev, _ = _servers(monkeypatch, tmp_path, strata)
+    (tmp_path / "prints" / "b.png").write_bytes(b"\x89PNG\r\n\x1a\nb")
+    with pytest.raises(KeyboardInterrupt):
+        ev.main([str(tmp_path / "prints"), "--servidor", "strata"])
+    dest = tmp_path / "calibration" / "resultados" / "strata.json"
+    assert [p["nome"] for p in json.loads(dest.read_text())["prints"]] == ["a.png"]
+
+    assert ev.main([str(tmp_path / "prints"), "--servidor", "strata"]) == 0  # retoma: só o b.png
+    assert len(posts) == 3
+    assert [p["nome"] for p in json.loads(dest.read_text())["prints"]] == ["a.png", "b.png"]
+
+    assert ev.main([str(tmp_path / "prints"), "--servidor", "strata", "--refazer"]) == 0
+    assert len(posts) == 5
