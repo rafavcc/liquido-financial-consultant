@@ -26,6 +26,7 @@ class ProductType(StrEnum):
     LCD = "LCD"
     CRI = "CRI"
     CRA = "CRA"
+    DEBENTURE = "DEBENTURE"
     TESOURO_SELIC = "TESOURO_SELIC"
     TESOURO_PREFIXADO = "TESOURO_PREFIXADO"
     TESOURO_PREFIXADO_JUROS = "TESOURO_PREFIXADO_JUROS"
@@ -88,6 +89,7 @@ _DEFAULT_COVERAGE = {
     ProductType.LCD: Coverage.FGC,
     ProductType.CRI: Coverage.NENHUMA,
     ProductType.CRA: Coverage.NENHUMA,
+    ProductType.DEBENTURE: Coverage.NENHUMA,
     ProductType.FUNDO_RF: Coverage.NENHUMA,
 }
 
@@ -125,6 +127,9 @@ class ProductData(BaseModel):
     print_id: str | None = None
     juros_periodicos: Periodicidade | None = None
     amortizacao: Amortizacao | None = None
+    # só debênture: incentivada (Lei 12.431) é isenta; nos outros tipos a isenção vem de Settings
+    isento_ir: bool | None = None
+    publico: Literal["QUALIFICADO", "PROFISSIONAL"] | None = None
 
     @model_validator(mode="after")
     def _fill_coverage(self) -> ProductData:

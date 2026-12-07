@@ -3,6 +3,7 @@ from decimal import Decimal as D
 
 from app.domain.products.base import AlertCode, Coverage, Indexer, Liquidity, ProductType, Section
 from app.domain.products.bank import CDB, CRI, LCA, LCI
+from app.domain.products.factory import build_product
 from product_helpers import TODAY, cal, codes, ctx, ctx_sem_indice, make
 
 PCT_CDI, PRE, IPCA_MAIS = Indexer.PCT_CDI, Indexer.PRE, Indexer.IPCA_MAIS
@@ -118,3 +119,15 @@ def test_matured_product_is_unavailable_with_vencido_alert():
 def test_product_maturing_today_is_also_vencido():
     r = CDB(make(data_vencimento=TODAY)).simulate(D("10000"), date(2028, 6, 1), ctx)
     assert r.secao == Section.INDISPONIVEL and AlertCode.VENCIDO in codes(r)
+
+
+def test_debenture_isenta_igual_cra_e_tributada_igual_cdb():
+    comum = dict(indexador=Indexer.PRE, taxa=D("0.14"), data_vencimento=date(2029, 11, 19))
+    alvo = date(2029, 12, 1)
+    valor = D(10000)
+    deb_isenta = build_product(make(tipo=ProductType.DEBENTURE, isento_ir=True, **comum)).simulate(valor, alvo, ctx)
+    cra = build_product(make(tipo=ProductType.CRA, **comum)).simulate(valor, alvo, ctx)
+    deb_trib = build_product(make(tipo=ProductType.DEBENTURE, isento_ir=False, **comum)).simulate(valor, alvo, ctx)
+    cdb = build_product(make(tipo=ProductType.CDB, **comum)).simulate(valor, alvo, ctx)
+    assert deb_isenta.valor_liquido == cra.valor_liquido and deb_isenta.ir == 0
+    assert deb_trib.valor_liquido == cdb.valor_liquido and deb_trib.ir > 0

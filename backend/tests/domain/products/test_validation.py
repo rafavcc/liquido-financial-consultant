@@ -111,3 +111,16 @@ def test_fundo_rules():
 
 def test_tesouro_not_registrable():
     assert v(tipo=ProductType.TESOURO_IPCA) == ["Produtos do Tesouro Direto não são cadastráveis"]
+
+
+def test_debenture_sem_isencao_recusada():
+    erros = v(tipo=ProductType.DEBENTURE, indexador=Indexer.PRE, taxa=D("0.15"), isento_ir=None)
+    assert "Informe se a debênture é isenta de IR" in erros
+
+
+def test_debenture_com_isencao_valida():
+    assert v(tipo=ProductType.DEBENTURE, indexador=Indexer.PRE, taxa=D("0.15"), isento_ir=False) == []
+
+
+def test_isencao_so_em_debenture():
+    assert "Isenção por produto só vale para debênture" in v(isento_ir=True)

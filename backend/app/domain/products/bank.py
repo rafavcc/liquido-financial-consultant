@@ -83,7 +83,9 @@ class BankProduct(Product):
 
         bruto = valor * fator
         serie = [SeriePoint(data=p, valor_bruto=valor * f) for p, f in fatores]
-        taxes = apply_taxes(bruto - valor, (saida - today).days, d.tipo, ctx.settings)
+        taxes = apply_taxes(
+            bruto - valor, (saida - today).days, d.tipo, ctx.settings, isento_ir=d.isento_ir
+        )
         liquido = bruto - taxes.iof - taxes.ir
         return SimulationResult(
             product=d,
@@ -136,4 +138,8 @@ class CRI(BankProduct):
 
 
 class CRA(BankProduct):
+    pass
+
+
+class Debenture(BankProduct):
     pass
