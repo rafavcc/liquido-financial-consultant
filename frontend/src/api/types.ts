@@ -303,7 +303,9 @@ export interface FgcGrupo {
   total: Decimal; pct_limite: Decimal; folga: Decimal; status: "ok" | "aviso" | "acima"; posicoes: FgcPosicao[];
   emissores: string[];
 }
-export interface FgcSemVinculo { nome: string; origem: "bruto" | "liquido"; total: Decimal; produtos: string[]; sugestoes: FgcSugestao[] }
+export interface FgcSemVinculo {
+  chave: string; nomes: string[]; total: Decimal; provavel: string | null; ja_tem: Decimal; ofertas: string[]; sugestoes: FgcSugestao[];
+}
 export interface FgcBase { data_base: string | null; verificado_em: string | null; erro: string | null; desatualizada: boolean }
 export interface FgcView {
   disponivel: boolean; motivo: string | null; limite: Decimal; aviso_pct: Decimal;

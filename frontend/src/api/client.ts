@@ -56,7 +56,7 @@ export const api = {
   refreshMarket: () => request<MarketSummary>("POST", "/market/refresh"),
   radar: () => request<RadarView>("GET", "/radar"),
   fgc: () => request<FgcView>("GET", "/fgc"),
-  fgcVincular: (nome: string, cod_inst: string) => request<unknown>("POST", "/fgc/vinculos", { nome, cod_inst }),
+  fgcVincular: (nomes: string[], cod_inst: string) => request<unknown>("POST", "/fgc/vinculos", { nomes, cod_inst }),
   fgcDesvincular: (nome: string) => request<void>("DELETE", `/fgc/vinculos?nome=${encodeURIComponent(nome)}`),
   fgcJuntar: (rotulo: string, membros: string[]) => request<unknown>("POST", "/fgc/juncoes", { rotulo, membros }),
   fgcSeparar: (id: number) => request<void>("DELETE", `/fgc/juncoes/${id}`),

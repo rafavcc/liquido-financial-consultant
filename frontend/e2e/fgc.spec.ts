@@ -7,8 +7,8 @@ test("FGC: aba com os grupos do Bruto e alerta na oferta que estouraria o limite
   const grupos = page.getByTestId("fgc-grupo");
   await expect(grupos.first()).toContainText("J&F");
   await expect(grupos.first()).toContainText("95,4%");
-  await expect(page.getByTestId("sem-vinculo-Banco Gama S.A.")).toBeVisible();
-  await expect(page.getByText(/Base IF\.data 06\/2026/)).toBeVisible();
+  await expect(page.getByTestId("sem-vinculo-INST:11111111")).toBeVisible();
+  await expect(page.getByText(/base do BC 06\/2026/)).toBeVisible();
 
   await page.getByRole("navigation", { name: "Principal" }).filter({ visible: true }).getByRole("link", { name: "Comparador" }).click();
   await page.getByLabel("Quanto você quer investir?").fill("50.000,00");

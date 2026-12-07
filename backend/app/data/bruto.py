@@ -110,7 +110,7 @@ class FixtureBrutoClient:
 
     def resolve(self, names: list[str], suggestions: bool = True) -> dict:
         known = self._read("resolve.json")
-        missing = {"linked": False, "total": "0", "suggestions": []}
+        missing = {"linked": False, "total": "0", "likely": None, "suggestions": []}
         return {"results": {n: known.get(n, missing) for n in names}, "base": self.exposure()["base"]}
 
     def link(self, name: str, cod_inst: str) -> dict:

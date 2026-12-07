@@ -28,12 +28,13 @@ const VIEW: FgcView = {
       posicoes: [{ nome: "CDB Original 107% CDI", instituicao: "xp", valor: "120100.00", data: "2026-11-30" }] }),
     grupo({}),
     grupo({ chave: "C0080460", rotulo: "OMNI S.A. - CREDITO FINANCIAMENTO E INVESTIMENTO", total: "60000.00", pct_limite: "0.2400", folga: "190000.00", posicoes: [] }),
-    grupo({ chave: "NAME:banco gama", rotulo: "Banco Gama S.A.", vinculado: false, total: "50000.00", pct_limite: "0.2000", folga: "200000.00", posicoes: [] }),
   ],
   sem_vinculo: [
-    { nome: "Banco Gama S.A.", origem: "bruto", total: "50000.00", produtos: [],
+    { chave: "INST:11111111", nomes: ["Banco Gama S.A.", "BANCO GAMA"], total: "50000.00", provavel: "BANCO GAMA S.A.", ja_tem: "50000.00",
+      ofertas: ["CDB Gama 2028"],
       sugestoes: [{ cod_inst: "11111111", nome: "BANCO GAMA S.A.", segmento: "Banco Múltiplo", ativa: true, data_base: "202606" }] },
-    { nome: "Banco Zeta", origem: "liquido", total: "0", produtos: ["CDB Zeta 110%"], sugestoes: [] },
+    { chave: "C0080336", nomes: ["BTG PACTUAL"], total: "0", provavel: "BANCO BTG PACTUAL S.A.", ja_tem: "80000.00", ofertas: ["CDB BTG 2030"],
+      sugestoes: [{ cod_inst: "30306294", nome: "BANCO BTG PACTUAL S.A.", segmento: "Banco Múltiplo", ativa: true, data_base: "202606" }] },
   ],
   totais: { coberto: "428400.00", protegido: "428400.00", teto_4_anos: "1000000", excede_teto: false },
   base: { data_base: "2026-06", verificado_em: "2026-12-07T12:00:00+00:00", erro: null, desatualizada: false },
@@ -62,26 +63,32 @@ test("grupos em ordem de % do limite, com total, percentual e folga", async () =
   expect(linhas[0]).toHaveTextContent("J&F");
   expect(linhas[0]).toHaveTextContent("R$ 238.400,00");
   expect(linhas[0]).toHaveTextContent("95,4%");
-  expect(linhas[0]).toHaveTextContent("folga R$ 11.600,00");
+  expect(linhas[0]).toHaveTextContent("cabem R$ 11.600,00");
   expect(linhas[1]).toHaveTextContent("BANCO BTG PACTUAL S.A.");
-  expect(screen.getByText(/IF\.data 06\/2026/)).toBeInTheDocument();
-  expect(screen.getByText(/Protegido R\$ 428\.400,00 de R\$ 1\.000\.000,00/)).toBeInTheDocument();
+  expect(screen.getByText(/base do BC 06\/2026/)).toBeInTheDocument();
+  expect(screen.getByText(/protegido R\$ 428\.400,00 de R\$ 1\.000\.000,00/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Atualizar base" })).toBeNull(); // só aparece com a base velha ou com erro
 });
 
-test("vincular um emissor pela sugestão", async () => {
+test("uma linha por grupo provável: todas as grafias vão juntas num clique", async () => {
   mocked.fgcVincular.mockResolvedValue({});
   setup();
-  const bloco = await screen.findByTestId("sem-vinculo-Banco Gama S.A.");
+  const bloco = await screen.findByTestId("sem-vinculo-INST:11111111");
+  expect(bloco).toHaveTextContent("Banco Gama S.A. · BANCO GAMA");
+  expect(bloco).toHaveTextContent("R$ 50.000,00 na carteira");
   await userEvent.click(within(bloco).getByRole("button", { name: "Vincular a BANCO GAMA S.A." }));
-  await waitFor(() => expect(mocked.fgcVincular).toHaveBeenCalledWith("Banco Gama S.A.", "11111111"));
+  await waitFor(() => expect(mocked.fgcVincular).toHaveBeenCalledWith(["Banco Gama S.A.", "BANCO GAMA"], "11111111"));
   await waitFor(() => expect(mocked.fgc).toHaveBeenCalledTimes(2));
-  expect(screen.getByTestId("sem-vinculo-Banco Zeta")).toHaveTextContent("CDB Zeta 110%");
+  expect(screen.getByTestId("sem-vinculo-C0080336")).toHaveTextContent("oferta de BANCO BTG PACTUAL S.A., onde você já tem R$ 80.000,00");
 });
 
 test("juntar dois grupos com um nome", async () => {
   mocked.fgcJuntar.mockResolvedValue({});
   setup();
-  await userEvent.click(await screen.findByRole("checkbox", { name: "Juntar BANCO BTG PACTUAL S.A." }));
+  expect(await screen.findByText("J&F")).toBeInTheDocument();
+  expect(screen.queryByRole("checkbox")).toBeNull(); // só no modo de juntar
+  await userEvent.click(screen.getByRole("button", { name: "Juntar grupos…" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Juntar BANCO BTG PACTUAL S.A." }));
   await userEvent.click(screen.getByRole("checkbox", { name: "Juntar OMNI S.A. - CREDITO FINANCIAMENTO E INVESTIMENTO" }));
   expect(screen.queryByRole("checkbox", { name: "Juntar J&F" })).toBeNull();
   await userEvent.type(screen.getByLabelText("Nome do grupo"), "Grupo X");
@@ -98,7 +105,7 @@ test("sem dados do Bruto", async () => {
 test("erro do Bruto ao vincular aparece na tela", async () => {
   mocked.fgcVincular.mockRejectedValue(new ApiError(400, ["Instituição 11111111 não está na base do IF.data"]));
   setup();
-  const bloco = await screen.findByTestId("sem-vinculo-Banco Gama S.A.");
+  const bloco = await screen.findByTestId("sem-vinculo-INST:11111111");
   await userEvent.click(within(bloco).getByRole("button", { name: "Vincular a BANCO GAMA S.A." }));
   expect(await screen.findByText("Instituição 11111111 não está na base do IF.data")).toBeInTheDocument();
 });
@@ -111,4 +118,13 @@ test("desfazer um vínculo errado", async () => {
   await userEvent.click(within(linhas[0]).getByRole("button", { name: "Desvincular Banco Original S.A." }));
   await waitFor(() => expect(mocked.fgcDesvincular).toHaveBeenCalledWith("Banco Original S.A."));
   await waitFor(() => expect(mocked.fgc).toHaveBeenCalledTimes(2));
+});
+
+test("desfazer uma junção fica dentro do grupo juntado", async () => {
+  mocked.fgcSeparar.mockResolvedValue(undefined);
+  setup();
+  const linhas = await screen.findAllByTestId("fgc-grupo");
+  await userEvent.click(within(linhas[0]).getByText("J&F"));
+  await userEvent.click(within(linhas[0]).getByRole("button", { name: "Separar J&F" }));
+  await waitFor(() => expect(mocked.fgcSeparar).toHaveBeenCalledWith(1));
 });

@@ -25,5 +25,77 @@
     "label": "J&F",
     "total": "238400.00",
     "as_of": "2026-12-05"
+  },
+  "Banco Gama S.A.": {
+    "linked": false,
+    "total": "50000.00",
+    "likely": {
+      "key": "INST:11111111",
+      "label": "BANCO GAMA S.A.",
+      "held": "50000.00"
+    },
+    "suggestions": [
+      {
+        "cod_inst": "11111111",
+        "name": "BANCO GAMA S.A.",
+        "segment": "Banco Múltiplo",
+        "active": true,
+        "data_base": "202606"
+      }
+    ]
+  },
+  "BANCO GAMA": {
+    "linked": false,
+    "total": "50000.00",
+    "likely": {
+      "key": "INST:11111111",
+      "label": "BANCO GAMA S.A.",
+      "held": "50000.00"
+    },
+    "suggestions": [
+      {
+        "cod_inst": "11111111",
+        "name": "BANCO GAMA S.A.",
+        "segment": "Banco Múltiplo",
+        "active": true,
+        "data_base": "202606"
+      }
+    ]
+  },
+  "Gama Invest": {
+    "linked": false,
+    "total": "0",
+    "likely": {
+      "key": "INST:11111111",
+      "label": "BANCO GAMA S.A.",
+      "held": "50000.00"
+    },
+    "suggestions": [
+      {
+        "cod_inst": "11111111",
+        "name": "BANCO GAMA S.A.",
+        "segment": "Banco Múltiplo",
+        "active": true,
+        "data_base": "202606"
+      }
+    ]
+  },
+  "BTG PACTUAL": {
+    "linked": false,
+    "total": "0",
+    "likely": {
+      "key": "C0080336",
+      "label": "BANCO BTG PACTUAL S.A.",
+      "held": "80000.00"
+    },
+    "suggestions": [
+      {
+        "cod_inst": "30306294",
+        "name": "BANCO BTG PACTUAL S.A.",
+        "segment": "Banco Múltiplo",
+        "active": true,
+        "data_base": "202606"
+      }
+    ]
   }
 }

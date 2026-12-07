@@ -200,3 +200,20 @@ Grupos juntados à mão: J&F = C0080903 + C0088022   [Desfazer]   [Juntar grupos
   de segurança, mas **a LCD não entra no limite por conglomerado**: não gera `FGC_CONGLOMERADO` nem
   `FGC_SEM_VINCULO` e não aparece em "Emissores sem vínculo". No Bruto, nada muda (o BNDES já fica fora do FGC).
 
+
+## 11. Aba FGC enxuta (pedido do usuário, 2026-12-07)
+O usuário achou a aba carregada demais: o mesmo emissor aparecia duas vezes (como grupo e na lista; carteira e
+oferta com grafias diferentes) e emissores de ofertas onde ele não tem nada (ex.: Fibra) não interessam. Muda:
+- **Bruto, `POST /api/fgc/resolve`:** cada nome sem vínculo traz `likely = {key, label, held}`: o grupo da 1ª
+  sugestão do IF.data e quanto você já tem nele (grupos vinculados + nomes sem vínculo da carteira cujo provável é o
+  mesmo grupo); `null` sem sugestão.
+- **"Falta vincular"** (substitui "Emissores sem vínculo"): uma linha por grupo provável, com todas as grafias
+  (carteira e ofertas). Aparece só o que toca algo que você tem: nome com saldo na carteira, ou oferta de um grupo
+  onde você já tem saldo. Um clique numa sugestão vincula todos os nomes da linha (`POST /api/fgc/vinculos` com
+  `nomes`). Mostra até 3 sugestões; a busca fica atrás de "outra…".
+- **Grupos:** só os vinculados (os sem vínculo estão em "Falta vincular"); os totais e o teto de 4 anos seguem
+  contando tudo. "Juntar grupos…" abre o modo de juntar; "separar junção" fica dentro do grupo juntado. "Atualizar
+  base" só aparece com a base velha ou com erro. A lista de instituições do grupo saiu.
+- **Comparador:** oferta sem vínculo de um grupo onde você não tem nada não gera `FGC_SEM_VINCULO`; conta como
+  exposição zero (só a oferta, rótulo = grupo provável). `FGC_SEM_VINCULO` fica para quando você já tem saldo no nome
+  ou no grupo provável.

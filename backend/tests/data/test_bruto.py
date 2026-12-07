@@ -88,7 +88,7 @@ def test_from_env(monkeypatch):
     assert isinstance(fx, FixtureBrutoClient)
     res = fx.resolve(["Banco Original", "Banco Zeta"])["results"]
     assert res["Banco Original"]["label"] == "J&F"
-    assert res["Banco Zeta"] == {"linked": False, "total": "0", "suggestions": []}
+    assert res["Banco Zeta"] == {"linked": False, "total": "0", "likely": None, "suggestions": []}
     assert fx.institutions("gama")[0]["cod_inst"] == "11111111"
     monkeypatch.delenv("LIQUIDO_BRUTO_FIXTURES")
     assert isinstance(bruto_from_env(http), BrutoClient)

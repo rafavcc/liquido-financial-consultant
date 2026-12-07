@@ -10,13 +10,6 @@ const BTN = "rounded-lg border border-line px-3 py-1.5 text-sm font-medium trans
 const mesAno = (base: string | null | undefined) => (base ? `${base.slice(5, 7)}/${base.slice(0, 4)}` : "—");
 const msg = (e: unknown) => (e instanceof ApiError ? e.messages.join(" ") : "Não foi possível falar com o servidor.");
 
-function intervaloExtratos(grupos: FgcGrupo[]): string {
-  const datas = grupos.flatMap((g) => g.posicoes.map((p) => p.data)).sort();
-  if (!datas.length) return "";
-  const [a, b] = [datas[0], datas[datas.length - 1]];
-  return a === b ? ` (extratos de ${formatDate(a)})` : ` (extratos de ${formatDate(a)} a ${formatDate(b)})`;
-}
-
 function Barra({ g }: { g: FgcGrupo }) {
   const pct = Math.min(Number(g.pct_limite), 1) * 100;
   const cor = g.status === "acima" ? "bg-neg" : g.status === "aviso" ? "bg-warn" : "bg-accent";
@@ -27,15 +20,15 @@ function Barra({ g }: { g: FgcGrupo }) {
   );
 }
 
-function GrupoRow({ g, marcado, onMarcar, desvincular }: { g: FgcGrupo; marcado: boolean; onMarcar: (v: boolean) => void; desvincular: (nome: string) => void }) {
-  const podeJuntar = g.vinculado && !g.chave.startsWith("MERGE:");
+function GrupoRow({ g, juntando, marcado, onMarcar, desvincular, separar }: {
+  g: FgcGrupo; juntando: boolean; marcado: boolean; onMarcar: (v: boolean) => void; desvincular: (nome: string) => void; separar: (() => void) | null;
+}) {
+  const cor = g.status === "ok" ? "text-muted" : g.status === "aviso" ? "text-warn" : "text-neg";
   return (
     <li data-testid="fgc-grupo" className="border-t border-line py-3 first:border-t-0">
       <div className="flex items-start gap-3">
-        {podeJuntar ? (
+        {juntando && !separar && (
           <input type="checkbox" className="mt-1" aria-label={`Juntar ${g.rotulo}`} checked={marcado} onChange={(e) => onMarcar(e.target.checked)} />
-        ) : (
-          <span className="w-[13px]" />
         )}
         <details className="min-w-0 flex-1">
           <summary className="cursor-pointer list-none">
@@ -43,13 +36,11 @@ function GrupoRow({ g, marcado, onMarcar, desvincular }: { g: FgcGrupo; marcado:
               <span className="font-medium">
                 {g.status !== "ok" && <span aria-hidden="true">⚠ </span>}
                 {g.rotulo}
-                {!g.vinculado && <span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-[11px] text-muted">sem vínculo</span>}
                 {g.inativo && <span className="ml-2 rounded-full bg-warn-bg px-2 py-0.5 text-[11px] text-warn">inativa no BC</span>}
               </span>
               <span className="num text-sm">
-                {formatBRL(g.total)} · <span className={g.status === "ok" ? "text-muted" : g.status === "aviso" ? "text-warn" : "text-neg"}>{formatPct(g.pct_limite, 1)}</span>
-                {" · "}
-                <span className="text-muted">folga {formatBRL(g.folga)}</span>
+                {formatBRL(g.total)} · <span className={cor}>{formatPct(g.pct_limite, 1)}</span>
+                {g.status !== "ok" && <span className="text-muted"> · cabem {formatBRL(g.folga)}</span>}
               </span>
             </div>
             <div className="mt-2"><Barra g={g} /></div>
@@ -61,20 +52,17 @@ function GrupoRow({ g, marcado, onMarcar, desvincular }: { g: FgcGrupo; marcado:
                 <span className="num">{formatBRL(p.valor)}</span>
               </div>
             ))}
-            {g.instituicoes.length > 0 && <p className="text-xs text-muted">Instituições do grupo: {g.instituicoes.join(", ")}</p>}
-            {g.vinculado && g.emissores.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-muted">Nomes vinculados a este grupo:</span>
-                {g.emissores.map((e) => (
-                  <span key={e} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5">
-                    {e}
-                    <button type="button" className="text-accent underline" aria-label={`Desvincular ${e}`} onClick={() => desvincular(e)}>
-                      desvincular
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted">
+              {g.emissores.map((e) => (
+                <span key={e} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5">
+                  {e}
+                  <button type="button" className="text-accent" aria-label={`Desvincular ${e}`} title="Desvincular" onClick={() => desvincular(e)}>×</button>
+                </span>
+              ))}
+              {separar && (
+                <button type="button" className="text-accent underline" aria-label={`Separar ${g.rotulo}`} onClick={separar}>separar junção</button>
+              )}
+            </div>
           </div>
         </details>
       </div>
@@ -83,32 +71,42 @@ function GrupoRow({ g, marcado, onMarcar, desvincular }: { g: FgcGrupo; marcado:
 }
 
 function SemVinculo({ s, vincular, pendente }: { s: FgcSemVinculo; vincular: (cod: string) => void; pendente: boolean }) {
+  const [buscando, setBuscando] = useState(false);
   const [q, setQ] = useState("");
   const busca = useQuery({ queryKey: ["fgc-inst", q], queryFn: () => api.fgcInstituicoes(q), enabled: q.trim().length >= 3 });
-  const opcoes: FgcSugestao[] = q.trim().length >= 3 ? busca.data ?? [] : s.sugestoes;
+  const opcoes: FgcSugestao[] = q.trim().length >= 3 ? busca.data ?? [] : s.sugestoes.slice(0, 3);
+  const onde = Number(s.total) > 0 ? `${formatBRL(s.total)} na carteira` : `oferta de ${s.provavel}, onde você já tem ${formatBRL(s.ja_tem)}`;
   return (
-    <li data-testid={`sem-vinculo-${s.nome}`} className="border-t border-line py-3 first:border-t-0">
+    <li data-testid={`sem-vinculo-${s.chave}`} className="border-t border-line py-3 first:border-t-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-medium">“{s.nome}”</span>
-        <span className="text-sm text-muted">
-          {s.origem === "bruto" ? `na carteira: ${formatBRL(s.total)}` : `oferta: ${s.produtos.join(", ")}`}
+        <span className="font-medium">{s.nomes.join(" · ")}</span>
+        <span className="text-sm text-muted" title={s.ofertas.join("\n")}>
+          {onde}
+          {Number(s.total) > 0 && s.ofertas.length > 0 && ` · ${s.ofertas.length} oferta${s.ofertas.length > 1 ? "s" : ""}`}
         </span>
       </div>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         {opcoes.map((o) => (
           <button key={o.cod_inst} type="button" className={BTN} disabled={pendente} aria-label={`Vincular a ${o.nome}`} onClick={() => vincular(o.cod_inst)}>
-            {o.nome}{!o.ativa && " (inativa)"} <span className="text-muted">· vincular</span>
+            {o.nome}{!o.ativa && " (inativa)"}
           </button>
         ))}
-        {!opcoes.length && <span className="text-sm text-muted">Sem sugestões: busque pelo nome ou CNPJ.</span>}
+        {!buscando && (
+          <button type="button" className="text-sm text-accent underline" onClick={() => setBuscando(true)}>
+            {opcoes.length ? "outra…" : "buscar instituição"}
+          </button>
+        )}
       </div>
-      <input
-        className="mt-2 w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm sm:max-w-sm"
-        placeholder="Buscar instituição por nome ou CNPJ"
-        aria-label={`Buscar instituição para ${s.nome}`}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
+      {buscando && (
+        <input
+          autoFocus
+          className="mt-2 w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm sm:max-w-sm"
+          placeholder="Nome ou CNPJ"
+          aria-label={`Buscar instituição para ${s.nomes[0]}`}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      )}
     </li>
   );
 }
@@ -116,87 +114,84 @@ function SemVinculo({ s, vincular, pendente }: { s: FgcSemVinculo; vincular: (co
 function Conteudo({ v }: { v: FgcView }) {
   const qc = useQueryClient();
   const [erro, setErro] = useState<string | null>(null);
+  const [juntando, setJuntando] = useState(false);
   const [marcados, setMarcados] = useState<string[]>([]);
   const [nome, setNome] = useState("");
   const done = { onSuccess: () => { setErro(null); return qc.invalidateQueries({ queryKey: ["fgc"] }); }, onError: (e: unknown) => setErro(msg(e)) };
-  const vincular = useMutation({ mutationFn: (a: { nome: string; cod: string }) => api.fgcVincular(a.nome, a.cod), ...done });
+  const vincular = useMutation({ mutationFn: (a: { nomes: string[]; cod: string }) => api.fgcVincular(a.nomes, a.cod), ...done });
   const juntar = useMutation({
     mutationFn: () => api.fgcJuntar(nome.trim(), marcados),
     ...done,
-    onSuccess: () => { setMarcados([]); setNome(""); return done.onSuccess(); },
+    onSuccess: () => { setMarcados([]); setNome(""); setJuntando(false); return done.onSuccess(); },
   });
   const separar = useMutation({ mutationFn: (id: number) => api.fgcSeparar(id), ...done });
   const desvincular = useMutation({ mutationFn: (nome: string) => api.fgcDesvincular(nome), ...done });
   const atualizar = useMutation({ mutationFn: api.fgcAtualizarBase, ...done });
   const t = v.totais!;
   const b = v.base!;
+  const juncao = (chave: string) => v.juncoes.find((j) => `MERGE:${j.id}` === chave);
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">FGC por conglomerado</h1>
-          <p className="text-sm text-muted">
-            Base IF.data {mesAno(b.data_base)} · saldos do Bruto{intervaloExtratos(v.grupos)} · limite {formatBRL(v.limite)} por conglomerado
-          </p>
-        </div>
-        <button type="button" className={BTN} disabled={atualizar.isPending} onClick={() => atualizar.mutate()}>
-          {atualizar.isPending ? "Atualizando…" : "Atualizar base"}
-        </button>
+      <header>
+        <h1 className="text-xl font-semibold tracking-tight">FGC por conglomerado</h1>
+        <p className={`text-sm ${t.excede_teto ? "text-neg" : "text-muted"}`}>
+          Limite {formatBRL(v.limite)} por conglomerado · protegido {formatBRL(t.protegido)} de {formatBRL(t.teto_4_anos)} em 4 anos · base do BC {mesAno(b.data_base)}
+        </p>
       </header>
       {(b.desatualizada || b.erro) && (
-        <div role="status" className="rounded-xl border border-warn/30 bg-warn-bg px-3 py-2 text-sm text-warn">
-          {b.desatualizada && "Base do IF.data desatualizada. "}
-          {b.erro}
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/30 bg-warn-bg px-3 py-2 text-sm text-warn">
+          <span>{b.desatualizada && "Base do Banco Central desatualizada. "}{b.erro}</span>
+          <button type="button" className={BTN} disabled={atualizar.isPending} onClick={() => atualizar.mutate()}>
+            {atualizar.isPending ? "Atualizando…" : "Atualizar base"}
+          </button>
         </div>
       )}
       {erro && <div role="alert" className="rounded-xl border border-neg/30 bg-neg-bg px-3 py-2 text-sm text-neg">{erro}</div>}
 
-      <section className={CARD}>
-        <p className={`text-sm ${t.excede_teto ? "text-neg" : "text-muted"}`}>
-          Protegido {formatBRL(t.protegido)} de {formatBRL(t.teto_4_anos)} (teto do FGC a cada 4 anos)
-          {Number(t.coberto) > Number(t.protegido) && ` · ${formatBRL(String(Number(t.coberto) - Number(t.protegido)))} sem garantia`}
-        </p>
-        <ul className="mt-2">
-          {v.grupos.map((g) => (
-            <GrupoRow key={g.chave} g={g} marcado={marcados.includes(g.chave)} desvincular={(n) => desvincular.mutate(n)}
-              onMarcar={(m) => setMarcados((xs) => (m ? [...xs, g.chave] : xs.filter((x) => x !== g.chave)))} />
-          ))}
-          {!v.grupos.length && <li className="py-3 text-sm text-muted">Nenhum produto coberto pelo FGC na carteira.</li>}
-        </ul>
-        <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
-          <label className="text-sm">
-            <span className="block text-xs text-muted">Nome do grupo</span>
-            <input className="rounded-lg border border-line bg-surface px-3 py-1.5" value={nome} onChange={(e) => setNome(e.target.value)} />
-          </label>
-          <button type="button" className={BTN} disabled={marcados.length < 2 || !nome.trim() || juntar.isPending} onClick={() => juntar.mutate()}>
-            Juntar grupos
-          </button>
-          <span className="text-xs text-muted">Marque dois ou mais grupos que o Banco Central separa, mas que você considera um só.</span>
-        </div>
-        {v.juncoes.length > 0 && (
-          <ul className="mt-2 space-y-1 text-sm">
-            {v.juncoes.map((j) => (
-              <li key={j.id} className="flex items-center gap-2">
-                <span>Junção “{j.rotulo}”: {j.membros.join(" + ")}</span>
-                <button type="button" className="text-xs text-accent underline" onClick={() => separar.mutate(j.id)}>Desfazer</button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       {v.sem_vinculo.length > 0 && (
         <section className={CARD}>
-          <h2 className="font-semibold">Emissores sem vínculo</h2>
-          <p className="text-sm text-muted">Escolha a instituição do Banco Central de cada emissor. O vínculo vale para a carteira e para as ofertas.</p>
+          <h2 className="font-semibold">Falta vincular</h2>
+          <p className="text-sm text-muted">Clique na instituição certa: todos os nomes da linha vão para ela.</p>
           <ul className="mt-2">
             {v.sem_vinculo.map((s) => (
-              <SemVinculo key={`${s.origem}-${s.nome}`} s={s} pendente={vincular.isPending} vincular={(cod) => vincular.mutate({ nome: s.nome, cod })} />
+              <SemVinculo key={s.chave} s={s} pendente={vincular.isPending} vincular={(cod) => vincular.mutate({ nomes: s.nomes, cod })} />
             ))}
           </ul>
         </section>
       )}
+
+      <section className={CARD}>
+        <ul>
+          {v.grupos.map((g) => {
+            const j = juncao(g.chave);
+            return (
+              <GrupoRow key={g.chave} g={g} juntando={juntando} marcado={marcados.includes(g.chave)} desvincular={(n) => desvincular.mutate(n)}
+                separar={j ? () => separar.mutate(j.id) : null}
+                onMarcar={(m) => setMarcados((xs) => (m ? [...xs, g.chave] : xs.filter((x) => x !== g.chave)))} />
+            );
+          })}
+          {!v.grupos.length && <li className="py-3 text-sm text-muted">Nenhum grupo vinculado ainda.</li>}
+        </ul>
+        {v.grupos.length > 1 && (
+          <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
+            {!juntando ? (
+              <button type="button" className="text-sm text-accent underline" onClick={() => setJuntando(true)}>Juntar grupos…</button>
+            ) : (
+              <>
+                <label className="text-sm">
+                  <span className="block text-xs text-muted">Nome do grupo</span>
+                  <input className="rounded-lg border border-line bg-surface px-3 py-1.5" value={nome} onChange={(e) => setNome(e.target.value)} />
+                </label>
+                <button type="button" className={BTN} disabled={marcados.length < 2 || !nome.trim() || juntar.isPending} onClick={() => juntar.mutate()}>
+                  Juntar grupos
+                </button>
+                <button type="button" className="text-sm text-muted underline" onClick={() => { setJuntando(false); setMarcados([]); }}>cancelar</button>
+              </>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

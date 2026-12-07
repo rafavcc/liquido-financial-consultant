@@ -80,7 +80,8 @@ def exposicao(c: Container = Depends(get_container)) -> dict:
     ofertas = _ofertas_fgc(c)
     try:
         d = c.bruto.exposure()
-        res = c.bruto.resolve(list(ofertas)) if ofertas else {"results": {}}
+        nomes = list(dict.fromkeys([*ofertas, *(u["name"] for u in d.get("unlinked", []))]))
+        res = c.bruto.resolve(nomes) if nomes else {"results": {}}
     except BrutoUnavailable as e:
         return _vazio(settings, e.motivo)
     except BrutoError as e:
@@ -96,19 +97,13 @@ def _montar(d: dict, res: dict, ofertas: dict[str, list[str]], settings: Setting
     for nome, r in res.items():
         if r.get("linked"):
             por_chave.setdefault(r["key"], []).append(nome)
-    grupos = sorted((_grupo(g, settings, por_chave.get(g["key"], [])) for g in d["groups"]), key=lambda g: -Decimal(g["pct_limite"]))
+    todos = [_grupo(g, settings, por_chave.get(g["key"], [])) for g in d["groups"]]
+    grupos = sorted((g for g in todos if g["vinculado"]), key=lambda g: -Decimal(g["pct_limite"]))
     limite = settings.fgc_limite
-    totais = [Decimal(g["total"]) for g in grupos]
+    totais = [Decimal(g["total"]) for g in todos]
     protegido = sum((min(t, limite) for t in totais), Decimal(0))
     teto = Decimal(d.get("limit_4_years", "1000000"))
-    sem_vinculo = [
-        {"nome": u["name"], "origem": "bruto", "total": u["total"], "produtos": [], "sugestoes": [_sugestao(s) for s in u["suggestions"]]}
-        for u in d["unlinked"]
-    ] + [
-        {"nome": nome, "origem": "liquido", "total": r.get("total", "0"), "produtos": ofertas[nome],
-         "sugestoes": [_sugestao(s) for s in r.get("suggestions", [])]}
-        for nome, r in res.items() if not r.get("linked")
-    ]  # fmt: skip
+    sem_vinculo = _sem_vinculo(d.get("unlinked", []), res, ofertas)
     b = d["base"]
     return {
         "disponivel": True, "motivo": None, "limite": str(limite), "aviso_pct": str(settings.fgc_aviso_pct),
@@ -120,14 +115,45 @@ def _montar(d: dict, res: dict, ofertas: dict[str, list[str]], settings: Setting
     }  # fmt: skip
 
 
+def _sem_vinculo(carteira: list[dict], res: dict, ofertas: dict[str, list[str]]) -> list[dict]:
+    """Nomes sem vínculo, uma linha por conglomerado provável (a 1ª sugestão do IF.data, pelo Bruto).
+
+    Só aparece o que toca algo que você tem: nome com saldo na carteira, ou oferta de um grupo onde você já tem saldo.
+    """
+    linhas: dict[str, dict] = {}
+    saldo = {u["name"]: Decimal(u["total"]) for u in carteira}
+    sugestoes_carteira = {u["name"]: u.get("suggestions", []) for u in carteira}
+    for nome in [*saldo, *(n for n in ofertas if n not in saldo)]:
+        r = res.get(nome, {})
+        if r.get("linked"):
+            continue
+        prov = r.get("likely")
+        chave = prov["key"] if prov else f"NAME:{nome.lower()}"
+        ja_tem = Decimal(prov["held"]) if prov else saldo.get(nome, Decimal(0))
+        if nome not in saldo and ja_tem <= 0 and chave not in linhas:
+            continue
+        ln = linhas.setdefault(chave, {"chave": chave, "nomes": [], "total": Decimal(0), "provavel": prov["label"] if prov else None,
+                                       "ja_tem": str(ja_tem), "ofertas": [], "sugestoes": []})  # fmt: skip
+        ln["nomes"].append(nome)
+        ln["total"] += saldo.get(nome, Decimal(0))
+        ln["ofertas"] += ofertas.get(nome, [])
+        vistos = {x["cod_inst"] for x in ln["sugestoes"]}
+        ln["sugestoes"] += [_sugestao(x) for x in sugestoes_carteira.get(nome) or r.get("suggestions", []) if x["cod_inst"] not in vistos]
+    out = sorted(linhas.values(), key=lambda ln: (-ln["total"], -Decimal(ln["ja_tem"])))
+    return [{**ln, "total": str(ln["total"]) if ln["total"] else "0"} for ln in out]
+
+
 class VinculoBody(BaseModel):
-    nome: str
+    nomes: list[str]  # todas as grafias da linha vão para a mesma instituição
     cod_inst: str
 
 
 @router.post("/vinculos")
 def vincular(body: VinculoBody, c: Container = Depends(get_container)) -> dict:
-    return _call(_bruto(c).link, body.nome, body.cod_inst)
+    bruto = _bruto(c)
+    for nome in body.nomes:
+        _call(bruto.link, nome, body.cod_inst)
+    return {"vinculados": len(body.nomes)}
 
 
 @router.delete("/vinculos", status_code=204)
@@ -175,8 +201,11 @@ def resolver_exposicao(bruto: BrutoApi, nomes: list[str]) -> dict[str, Exposicao
             if r and r.get("linked"):
                 asof = r.get("as_of")
                 out[nome] = ExposicaoGrupo(r["label"], Decimal(r.get("total", "0")), date.fromisoformat(asof) if asof else None)
+            elif Decimal(r.get("total", "0")) > 0 or (r.get("likely") and Decimal(r["likely"]["held"]) > 0):
+                out[nome] = None  # você já tem algo nesse grupo: falta vincular para somar
             else:
-                out[nome] = None
+                # grupo onde você não tem nada: a oferta sozinha é a exposição
+                out[nome] = ExposicaoGrupo((r.get("likely") or {}).get("label") or nome, Decimal(0), None)
         return out
     except (BrutoUnavailable, BrutoError, *_MALFORMADO):
         return None
