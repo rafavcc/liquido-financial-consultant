@@ -48,6 +48,12 @@ def validate_product(data: ProductData, settings: Settings, today: date) -> list
         if not (D(0) <= data.taxa <= D("0.5")):
             erros.append("Taxa fora do intervalo plausível (0% a 50% a.a.)")
 
+    if data.tipo == ProductType.DEBENTURE:
+        if data.isento_ir is None:
+            erros.append("Informe se a debênture é isenta de IR")
+    elif data.isento_ir is not None:
+        erros.append("Isenção por produto só vale para debênture")
+
     if data.tipo == ProductType.FUNDO_RF:
         if data.taxa_adm is None:
             erros.append("Fundo exige taxa de administração")

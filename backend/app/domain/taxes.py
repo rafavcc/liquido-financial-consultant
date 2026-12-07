@@ -36,11 +36,17 @@ def ir_rate_fundo_curto(days: int, s: Settings) -> Decimal:
 
 
 def apply_taxes(
-    gain: Decimal, days: int, tipo: ProductType, s: Settings, curto_prazo: bool = False
+    gain: Decimal,
+    days: int,
+    tipo: ProductType,
+    s: Settings,
+    curto_prazo: bool = False,
+    isento_ir: bool | None = None,
 ) -> TaxBreakdown:
     if gain <= 0:
         return TaxBreakdown(iof=Decimal(0), ir=Decimal(0))
     iof = Decimal(0) if tipo in s.iof_exempt_types else _q(gain * iof_rate(days, s))
     rate = ir_rate_fundo_curto(days, s) if curto_prazo else ir_rate(days, s)
-    ir = Decimal(0) if tipo in s.ir_exempt_types else _q((gain - iof) * rate)
+    isento = tipo in s.ir_exempt_types or isento_ir is True
+    ir = Decimal(0) if isento else _q((gain - iof) * rate)
     return TaxBreakdown(iof=iof, ir=ir)

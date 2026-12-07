@@ -32,3 +32,10 @@ def test_apply_taxes_rounds_half_even():
     assert apply_taxes(D("0.50"), 800, ProductType.CDB, s).ir == D("0.08")
     # 0.30*0.15 = 0.045 -> 0.04 (half-even)
     assert apply_taxes(D("0.30"), 800, ProductType.CDB, s).ir == D("0.04")
+
+
+def test_apply_taxes_isento_por_produto():
+    s = Settings()
+    assert apply_taxes(D(1000), 800, ProductType.DEBENTURE, s, isento_ir=True).ir == 0
+    assert apply_taxes(D(1000), 800, ProductType.DEBENTURE, s, isento_ir=False).ir == D("150.00")
+    assert apply_taxes(D(1000), 800, ProductType.DEBENTURE, s).ir == D("150.00")

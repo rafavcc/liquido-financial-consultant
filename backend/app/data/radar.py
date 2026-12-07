@@ -46,7 +46,11 @@ FONTE_PRECOS = "anbima_cri_cra"
 FONTES_DIARIAS = ("snd", "cvm_cra", "cvm_cri", "cvm_ofertas")
 MESES_CVM = 3
 INTERVALO_MINIMO = timedelta(hours=20)
+# depois de uma falha, a conferência de debêntures não tenta baixar de novo por este tempo
+PAUSA_APOS_FALHA = timedelta(minutes=30)
 
+
+from app.imports.conferencia import DadosDebentures  # noqa: E402
 
 class FonteNaoEncontrada(Exception):
     """A fonte respondeu 404 (arquivo ainda não publicado, feriado, ano sem dados)."""
@@ -62,7 +66,7 @@ class HttpRadarFetchers:
 
     def download(self, url: str) -> bytes:
         resp = self._client.get(
-            url, timeout=120, follow_redirects=True, headers={"User-Agent": USER_AGENT}
+            url, timeout=20, follow_redirects=True, headers={"User-Agent": USER_AGENT}
         )
         if resp.status_code == 404:
             raise FonteNaoEncontrada(url)
@@ -118,6 +122,28 @@ class RadarService:
         finally:
             self._refresh_lock.release()
         return self.status()
+
+    def dados_debentures(self, hoje: date) -> DadosDebentures:
+        """SND e ANBIMA do dia para conferir debêntures importadas (só essas duas fontes, com o cache de sempre)."""
+        with self._refresh_lock:  # espera uma atualização em curso em vez de baixar em dobro
+            if not self._em_pausa("anbima_deb"):
+                self._refresh_anbima(hoje)
+            if not self._em_pausa("snd"):
+                self._refresh_fonte("snd", hoje, force=False)
+        with self._lock:
+            datas = self._repo.dates("anbima_deb", 1, ate=hoje)
+            anbima = self._anbima(datas[0]) if datas else None
+            snd = self._repo.dates("snd", 1)
+            incentivadas = self._repo.load_snapshot("snd", snd[0]) if snd else None
+        return DadosDebentures(incentivadas=incentivadas, anbima=anbima)
+
+    def _em_pausa(self, fonte: str) -> bool:
+        """A última tentativa falhou há menos de PAUSA_APOS_FALHA: usa o que há no cache sem tentar de novo."""
+        with self._lock:
+            st = self._repo.load_status(fonte)
+        if st is None or st.falhou_em is None or (st.ok_em is not None and st.ok_em >= st.falhou_em):
+            return False
+        return self._now() - st.falhou_em < PAUSA_APOS_FALHA
 
     def status(self) -> list[StatusFonte]:
         with self._lock:

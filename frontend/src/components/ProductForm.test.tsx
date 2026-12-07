@@ -202,6 +202,7 @@ test("edição sem alterar nada reenvia todos os campos idênticos (inclui valor
     indexador: original.indexador, taxa: "1.125", data_vencimento: "2029-05-10", valor_minimo: "1000.505",
     liquidez: "DIARIA_APOS_CARENCIA", data_carencia: "2027-06-01", cobertura: "FGC", ativo: true, exemplo: false,
     observacoes: "nota", taxa_adm: null, prazo_resgate_dias: null, classe_tributaria: null, disponivel_ate: null,
+    isento_ir: null, publico: null,
   });
 });
 
@@ -220,6 +221,7 @@ test("edição de fundo sem alterar nada reenvia campos do fundo idênticos", as
     indexador: fundo.indexador, taxa: "1.05", data_vencimento: null, valor_minimo: "500", liquidez: "DIARIA",
     data_carencia: null, cobertura: "NENHUMA", ativo: true, exemplo: false, observacoes: fundo.observacoes,
     taxa_adm: "0.003", prazo_resgate_dias: 30, classe_tributaria: "CURTO", disponivel_ate: null,
+    isento_ir: null, publico: null,
   });
 });
 
@@ -252,4 +254,31 @@ test("LCD existe como tipo e não oferece liquidez Diária", async () => {
   setup();
   await user.selectOptions(screen.getByLabelText("Tipo"), "LCD");
   expect(within(screen.getByLabelText("Liquidez")).queryByRole("option", { name: "Diária" })).toBeNull();
+});
+
+test("debênture exige escolher a isenção de IR e envia isento_ir", async () => {
+  const user = userEvent.setup();
+  setup();
+  expect(screen.queryByLabelText("Isenta de IR (Lei 12.431)")).toBeNull();
+  await user.selectOptions(screen.getByLabelText("Tipo"), "DEBENTURE");
+  await preencheBasico(user);
+  await user.selectOptions(screen.getByLabelText("Indexador"), "PRE");
+  await user.type(screen.getByLabelText("Taxa"), "14,98");
+  await user.click(screen.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText("Informe se a debênture é isenta de IR")).toBeInTheDocument();
+  expect(mocked.products.create).not.toHaveBeenCalled();
+  await user.selectOptions(screen.getByLabelText("Isenta de IR (Lei 12.431)"), "SIM");
+  await user.click(screen.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(mocked.products.create).toHaveBeenCalledTimes(1));
+  expect(mocked.products.create.mock.calls[0][0]).toMatchObject({ tipo: "DEBENTURE", isento_ir: true });
+});
+
+test("outros tipos enviam isento_ir nulo", async () => {
+  const user = userEvent.setup();
+  setup();
+  await preencheBasico(user);
+  await user.type(screen.getByLabelText("Taxa"), "112");
+  await user.click(screen.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(mocked.products.create).toHaveBeenCalledTimes(1));
+  expect(mocked.products.create.mock.calls[0][0]).toMatchObject({ isento_ir: null });
 });

@@ -103,3 +103,9 @@ def test_bare_number_dropped_as_same_rate_is_reported():
     taxas = [RawRate(rotulo="Taxa Eq. do CDB", texto="103,75% do CDI"), RawRate(rotulo="Taxa", texto="103,75%")]
     r = choose_rate(taxas, ProductType.CDB, date(2028, 11, 23), Settings(), T)
     assert "103,75% (mesma taxa sem indexador)" in r.ignoradas
+
+
+def test_choose_rate_debenture_isenta_descarta_eq_cdb():
+    taxas = [RawRate(texto="14,98% a.a.", rotulo="Taxa"), RawRate(texto="17,62% a.a.", rotulo="Taxa Eq. do CDB")]
+    c = choose_rate(taxas, ProductType.DEBENTURE, date(2032, 10, 15), Settings(), T, isento=True)
+    assert (c.indexador, c.taxa) == (Indexer.PRE, D("0.1498"))

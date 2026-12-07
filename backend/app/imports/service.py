@@ -9,14 +9,20 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
 
+from typing import TYPE_CHECKING
+
 from app.data.imports_repo import ImportItem, ImportRepository, PrintStore
 from app.data.repositories import ProductRepository, SettingsRepository
 from app.domain.offers import offer_key
-from app.domain.products.base import ProductData
+from app.imports.conferencia import DadosDebentures
+from app.domain.products.base import ProductData, ProductType
 from app.domain.products.validation import validate_product
-from app.imports.interpret import Created, Failed, Ignored, interpret_offer, resolve_platform
+from app.imports.interpret import Created, Failed, Ignored, interpret_offer, resolve_platform, selo_publico
 from app.imports.parsing import parse_amortizacao, parse_periodicidade
 from app.imports.llm import LlmBadResponse, LlmClient, LlmRejected, LlmUnavailable
+
+if TYPE_CHECKING:
+    from app.data.radar import RadarService
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +59,9 @@ class ImportService:
         today_fn: Callable[[], date],
         now_fn: Callable[[], datetime],
         retry_waits_s: tuple[int, int] = (5, 30),
+        radar: RadarService | None = None,
     ) -> None:
+        self._radar = radar
         self._products, self._settings, self._repo, self._prints = products, settings, repo, prints
         self._llm, self._lock = llm, lock
         self._today, self._now = today_fn, now_fn
@@ -141,8 +149,9 @@ class ImportService:
             return self._fail(item, str(exc))
         except LlmBadResponse:
             return self._fail(item, "Resposta do modelo ilegível")
+        dados = self.dados_debentures(extraction)  # rede fora do lock
         with self._lock:
-            self._apply(item, extraction)
+            self._apply(item, extraction, dados)
 
     def _unavailable(self, item: ImportItem, detalhe: str) -> None:
         tentativas = item.tentativas + 1
@@ -158,17 +167,27 @@ class ImportService:
                 erro=f"Servidor LLM indisponível: {detalhe}",
             )
 
-    def _apply(self, item: ImportItem, extraction) -> None:
+    def dados_debentures(self, extraction) -> DadosDebentures | None:
+        """SND e ANBIMA do dia, só se o print tem debênture e há radar (spec §5.3). Não segura o lock."""
+        if self._radar is None or not any(o.tipo.strip().upper() == "DEBENTURE" for o in extraction.ofertas):
+            return None
+        try:
+            return self._radar.dados_debentures(self._today())
+        except Exception:  # noqa: BLE001 - sem conferência a importação segue pelas regras do print
+            log.exception("Conferência de debêntures indisponível")
+            return None
+
+    def _apply(self, item: ImportItem, extraction, dados: DadosDebentures | None = None) -> None:
         settings, today = self._settings.get(), self._today()
         batch = self._repo.get_batch(item.batch_id)
         batch_prints = {i.print_id for i in batch.itens} if batch else {item.print_id}
         counts = {"criados": 0, "renovados": 0, "ignorados": 0, "falhas": 0}
         plataforma = resolve_platform(extraction)
         for raw in extraction.ofertas:
-            res = interpret_offer(raw, plataforma, settings, today)
+            res = interpret_offer(raw, plataforma, settings, today, dados)
             if isinstance(res, Created):
                 data = res.data.model_copy(update={"print_id": item.print_id})
-                counts["criados" if self.upsert_offer(data, batch_prints, res.minimo_desconhecido) == "criado" else "renovados"] += 1
+                counts["criados" if self.upsert_offer(data, batch_prints, res.minimo_desconhecido, res.isencao_conferida) == "criado" else "renovados"] += 1
             elif isinstance(res, Failed):
                 self._repo.add_failure(item.id, res.parcial, res.erros)
                 counts["falhas"] += 1
@@ -186,7 +205,11 @@ class ImportService:
     # --- produtos ----------------------------------------------------------------------------
 
     def upsert_offer(
-        self, data: ProductData, batch_print_ids: set[str], minimo_desconhecido: bool = False
+        self,
+        data: ProductData,
+        batch_print_ids: set[str],
+        minimo_desconhecido: bool = False,
+        isencao_conferida: bool = False,
     ) -> Literal["criado", "renovado"]:
         with self._lock:
             key = offer_key(data)
@@ -207,6 +230,13 @@ class ImportService:
                 update["observacoes"] = "\n".join(notas)
             elif not minimo_desconhecido and found.print_id is not None and found.print_id in batch_print_ids:
                 update["valor_minimo"] = min(found.valor_minimo, data.valor_minimo)
+            if data.publico is not None and data.publico != found.publico:
+                update["publico"] = data.publico
+            if isencao_conferida and data.isento_ir is not None and data.isento_ir != found.isento_ir:
+                update["isento_ir"] = data.isento_ir
+                obs = update.get("observacoes", found.observacoes or "")
+                nota = f"Isenção atualizada pelo SND em {self._today():%d/%m/%Y}"
+                update["observacoes"] = f"{obs}\n{nota}" if obs else nota
             # valida: model_copy não valida e um campo errado tornaria o registro ilegível na listagem
             self._products.update(found.id, ProductData.model_validate({**found.model_dump(), **update}))
             return "renovado"
@@ -234,6 +264,11 @@ class ImportService:
                 update["juros_periodicos"] = j
             if data.amortizacao is None and (a := parse_amortizacao(raw.get("amortizacao"))):
                 update["amortizacao"] = a
+            if data.tipo == ProductType.DEBENTURE and data.publico is None:
+                # o formulário não tem campo de público: vem do que o print mostrou
+                update["publico"] = failure.parcial.get("interpretado", {}).get("publico") or selo_publico(
+                    raw.get("selos") or []
+                )
             data = data.model_copy(update=update)
             item = self._repo.get_item(failure.item_id)
             batch = self._repo.get_batch(item.batch_id) if item else None

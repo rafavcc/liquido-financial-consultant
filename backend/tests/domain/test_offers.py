@@ -88,3 +88,20 @@ def test_settings_alert_default_checked_against_expiry():
     with pytest.raises(ValueError):
         Settings(oferta_expira_dias=10)
     assert Settings(oferta_expira_dias=15).oferta_alerta_dias == 14
+
+
+def test_alerta_cupom_tributado_cupom_a_cupom():
+    a = offer_alerts(make(juros_periodicos="SEMESTRAL"), Settings(), T)
+    assert a[0].message == "Paga juros semestrais; IR calculado cupom a cupom, com os cupons rendendo no próprio papel"
+
+
+def test_alerta_cupom_tributado_com_amortizacao():
+    a = offer_alerts(make(juros_periodicos="SEMESTRAL",
+                          amortizacao={"periodicidade": "ANUAL", "inicio": "2028-01-01"}), Settings(), T)
+    assert a[0].message.endswith("; a amortização não entra na conta")
+
+
+def test_alerta_cupom_isento_inalterado():
+    from app.domain.products.base import ProductType
+    a = offer_alerts(make(tipo=ProductType.CRA, juros_periodicos="SEMESTRAL"), Settings(), T)
+    assert a[0].message == "Paga juros semestrais; calculado como se pagasse tudo no vencimento"

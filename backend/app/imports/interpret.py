@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
+from typing import TYPE_CHECKING, Literal
 from decimal import Decimal
 
 from app.domain.products.base import Liquidity, ProductData, ProductType
@@ -24,7 +25,7 @@ from app.imports.selection import RateAmbiguous, choose_rate
 PLATAFORMAS = {"XP": "XP", "BTG": "BTG", "NUBANK": "Nubank"}
 _SUPPORTED = {
     ProductType.CDB, ProductType.LCI, ProductType.LCA, ProductType.LCD,
-    ProductType.CRI, ProductType.CRA,
+    ProductType.CRI, ProductType.CRA, ProductType.DEBENTURE,
 }
 # Pistas inequívocas de cada plataforma (texto sem acento, minúsculo), vindas dos prints reais.
 _PISTAS = {
@@ -37,15 +38,23 @@ _NOME_EMISSOR = re.compile(
     r"^(?:CDB|LCI|LCA|LCD|CRI|CRA)\b\s*-?\s*(?P<emissor>.+?)\s*(?:-\s*[A-Za-zÇç]{3}/\d{0,4}\s*)?(?:\.\.\.|…)?$",
     re.IGNORECASE,
 )
+_NAO_ISENTO = re.compile(r"\bnao\s+(?:e\s+)?isent")
 _SUFIXO_MES = re.compile(r"\s*-\s*[A-Za-zÇç]{3}/\d{2,4}\s*$")
 _NOME_GENERICO = {"pos-fixado", "pos fixado", "prefixado", "pre-fixado", "ipca", "inflacao", "hibrido", "ultravioleta"}
 _TRIVIAL = {"", "-", "—", "–", "no vencimento", "nao ha", "n/a"}
+
+
+from app.imports.conferencia import DIVERGENCIA_INDEXADOR, conferir
+
+if TYPE_CHECKING:
+    from app.imports.conferencia import DadosDebentures
 
 
 @dataclass
 class Created:
     data: ProductData
     minimo_desconhecido: bool = False  # valor_minimo=0 é só preenchimento: não vale como mínimo real
+    isencao_conferida: bool = False  # isento_ir veio do SND
 
 
 @dataclass
@@ -71,6 +80,23 @@ def resolve_platform(ext: RawExtraction) -> str:
     return achadas.pop() if len(achadas) == 1 else "DESCONHECIDA"
 
 
+def selo_isento(selos: list[str]) -> bool | None:
+    """True se algum selo diz isento; False se diz "não isento"; None (desconhecida) se nenhum diz."""
+    textos = [plain(s) for s in selos]
+    if any(_NAO_ISENTO.search(t) for t in textos):
+        return False
+    return True if any("isento" in t or "isenta" in t for t in textos) else None
+
+
+def selo_publico(selos: list[str]) -> Literal["QUALIFICADO", "PROFISSIONAL"] | None:
+    texto = " ".join(plain(s) for s in selos)
+    if "profissional" in texto:
+        return "PROFISSIONAL"
+    if "qualificado" in texto:
+        return "QUALIFICADO"
+    return None
+
+
 def _issuer_from_name(nome: str | None) -> str | None:
     m = _NOME_EMISSOR.match((nome or "").strip())
     if not m:
@@ -93,7 +119,7 @@ def _liquidity(texto: str | None) -> tuple[Liquidity, str | None]:
 
 
 def interpret_offer(
-    raw: RawOffer, plataforma: str, settings: Settings, today: date
+    raw: RawOffer, plataforma: str, settings: Settings, today: date, dados: DadosDebentures | None = None
 ) -> Created | Ignored | Failed:
     if raw.cortada and (not raw.taxas or not (raw.vencimento or "").strip()):
         return Ignored("cortada")
@@ -138,7 +164,14 @@ def interpret_offer(
         else:
             interp["data_vencimento"] = venc.isoformat()
 
-    choice = choose_rate(raw.taxas, tipo, venc, settings, today)
+    isento_ir: bool | None = None
+    publico = None
+    if tipo == ProductType.DEBENTURE:
+        isento_ir = selo_isento(raw.selos)
+        if (publico := selo_publico(raw.selos)) is not None:
+            notas.append(f"Público: investidor {publico.lower()}")
+            interp["publico"] = publico
+    choice = choose_rate(raw.taxas, tipo, venc, settings, today, isento=isento_ir)
     indexador = taxa = None
     if isinstance(choice, RateAmbiguous):
         detalhe = "; ".join(choice.textos) or "nenhuma taxa reconhecida"
@@ -189,6 +222,18 @@ def interpret_offer(
     if (raw.amortizacao or "").strip() and (amortizacao or plain(raw.amortizacao) not in _TRIVIAL):
         notas.append(f"Amortização: {raw.amortizacao.strip()}")
 
+    conferida = False
+    if tipo == ProductType.DEBENTURE:
+        conf = conferir(raw.codigo, indexador, isento_ir, dados)
+        isento_ir, conferida = conf.isento_ir, conf.conferida_snd
+        erros.extend(conf.erros)
+        notas.extend(conf.notas)
+        if isento_ir is not None:
+            interp["isento_ir"] = isento_ir
+        if any(e.startswith(DIVERGENCIA_INDEXADOR) for e in conf.erros):
+            interp.pop("indexador", None)  # o formulário vem vazio: o usuário escolhe (spec §5.3)
+            interp.pop("taxa", None)
+
     if erros:
         return Failed(erros=erros, parcial=parcial)
 
@@ -209,9 +254,11 @@ def interpret_offer(
         origem="IA",
         juros_periodicos=juros,
         amortizacao=amortizacao,
+        isento_ir=isento_ir,
+        publico=publico,
     )
     erros = validate_product(data, settings, today)
     if erros:
         parcial["interpretado"] = data.model_dump(mode="json")
         return Failed(erros=erros, parcial=parcial)
-    return Created(data=data, minimo_desconhecido=minimo_desconhecido)
+    return Created(data=data, minimo_desconhecido=minimo_desconhecido, isencao_conferida=conferida)

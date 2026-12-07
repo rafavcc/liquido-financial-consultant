@@ -77,8 +77,15 @@ O `interpret.py` decide indexador, taxa, IR e liquidez. Você copia o texto da t
   é descartada, mas **só depois de o usuário confirmar**. Antes do passo 5, liste cada uma (nome,
   código, taxa, vencimento) e pergunte; o usuário dá a palavra final. Confirmado o descarte, ela entra
   no lote como `OUTRO`; se ele disser o tipo, use o tipo dito.
-- **Fora do escopo da importação** (viram `IGNORA` por desenho): Tesouro (vem do Tesouro Direto),
-  debêntures, LF, CDCA, CPR e fundos.
+- **Fora do escopo da importação** (viram `IGNORA` por desenho): Tesouro (vem do Tesouro Direto), LF,
+  CDCA, CPR e fundos.
+- **Debênture** (aba "Debêntures"; código como `ORIG22`, `ARTRB8`): `tipo` = `DEBENTURE`, `emissor` = o
+  nome da linha, e **`selos`** com os selos de texto como aparecem (`["Sofisticado", "Isento IR",
+  "Investidor Qualificado"]`). O script baixa o SND e a ANBIMA do dia (fontes gratuitas, com cache no
+  banco do radar) e confere pelo código: o dry run mostra `isento_ir`, `publico` e as notas da
+  conferência (`Taxa indicativa ANBIMA ...`, `isenção pelo selo da plataforma, não conferida no SND`).
+  Uma linha `FALHA` com "Isenção divergente" ou "Indexador divergente" é para o usuário decidir:
+  mostre os dois valores e pergunte. Sem selo "Isento IR" e fora do SND, entra como tributada.
 - **Mesmo papel com outra taxa** (ex.: CRA BRF de 17,01% para 15,73%) gera produto novo: a renovação
   só casa com tipo, plataforma, indexador, taxa, vencimento e emissor iguais. Regra do usuário
   (2026-12-07): **fica o mais novo**. Depois de gravar, confirme que é o mesmo papel (mesmo `Código:`

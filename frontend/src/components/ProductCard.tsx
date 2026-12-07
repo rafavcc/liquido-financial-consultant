@@ -113,7 +113,18 @@ export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "v
         {p.data_vencimento && !prazo?.includes(formatDate(p.data_vencimento)) && (
           <span className="text-muted">Vence {formatDate(p.data_vencimento)}</span>
         )}
-        {isIsento(p.tipo, isentoTypes) && <Chip className="bg-pos-bg text-pos">Isento de IR</Chip>}
+        {isIsento(p, isentoTypes) && <Chip className="bg-pos-bg text-pos">Isento de IR</Chip>}
+        {p.tipo === "DEBENTURE" && p.isento_ir === false && (
+          <Chip className="bg-neg-bg text-neg" title="Debênture sem isenção: paga IR">Tributada</Chip>
+        )}
+        {p.publico && (
+          <Chip
+            className="bg-warn-bg text-warn"
+            title={`Só para investidor ${p.publico === "QUALIFICADO" ? "qualificado" : "profissional"}: a plataforma pode pedir o termo de declaração`}
+          >
+            {p.publico === "QUALIFICADO" ? "Qualificado" : "Profissional"}
+          </Chip>
+        )}
         {p.cobertura === "FGC" && (
           <Chip className="bg-pos-bg text-pos" title="Coberto pelo FGC">FGC</Chip>
         )}

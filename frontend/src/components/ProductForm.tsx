@@ -22,7 +22,7 @@ interface Props {
   onSubmitOverride?: (p: Partial<ProductData>) => Promise<ProductData>;
 }
 
-type TipoForm = Extract<ProductType, "CDB" | "LCI" | "LCA" | "LCD" | "CRI" | "CRA" | "FUNDO_RF">;
+type TipoForm = Extract<ProductType, "CDB" | "LCI" | "LCA" | "LCD" | "CRI" | "CRA" | "DEBENTURE" | "FUNDO_RF">;
 
 const TIPOS: { id: TipoForm; label: string }[] = [
   { id: "CDB", label: "CDB" },
@@ -31,6 +31,7 @@ const TIPOS: { id: TipoForm; label: string }[] = [
   { id: "LCD", label: "LCD" },
   { id: "CRI", label: "CRI" },
   { id: "CRA", label: "CRA" },
+  { id: "DEBENTURE", label: "Debênture" },
   { id: "FUNDO_RF", label: "Fundo RF" },
 ];
 
@@ -78,12 +79,13 @@ interface FormState {
   prazo_resgate_dias: string;
   classe_tributaria: "LONGO" | "CURTO";
   disponivel_ate: string;
+  isento_ir: "" | "SIM" | "NAO";
 }
 
 const EMPTY: FormState = {
   tipo: "CDB", nome: "", emissor: "", plataforma: "", indexador: "PCT_CDI", taxa: "", data_vencimento: "",
   valor_minimo: "", liquidez: "NO_VENCIMENTO", data_carencia: "", observacoes: "", taxa_adm: "",
-  prazo_resgate_dias: "", classe_tributaria: "LONGO", disponivel_ate: "",
+  prazo_resgate_dias: "", classe_tributaria: "LONGO", disponivel_ate: "", isento_ir: "",
 };
 
 function fromProduct(p: Partial<ProductData>): FormState {
@@ -104,6 +106,7 @@ function fromProduct(p: Partial<ProductData>): FormState {
     prazo_resgate_dias: p.prazo_resgate_dias == null ? "" : String(p.prazo_resgate_dias),
     classe_tributaria: p.classe_tributaria ?? "LONGO",
     disponivel_ate: p.disponivel_ate ?? "",
+    isento_ir: p.isento_ir == null ? "" : p.isento_ir ? "SIM" : "NAO",
   };
 }
 
@@ -141,6 +144,8 @@ function build(f: FormState, base?: ProductData): { body?: Partial<ProductData>;
     if (!f.data_vencimento) errors.data_vencimento = OBRIGATORIO;
     if (f.liquidez === "DIARIA_APOS_CARENCIA" && !f.data_carencia) errors.data_carencia = OBRIGATORIO;
   }
+  const debenture = f.tipo === "DEBENTURE";
+  if (debenture && !f.isento_ir) errors.isento_ir = "Informe se a debênture é isenta de IR";
   if (Object.keys(errors).length > 0) return { errors };
 
   const carencia = !fundo && f.liquidez === "DIARIA_APOS_CARENCIA" ? f.data_carencia : null;
@@ -163,6 +168,8 @@ function build(f: FormState, base?: ProductData): { body?: Partial<ProductData>;
     prazo_resgate_dias: fundo ? prazo : null,
     classe_tributaria: fundo ? f.classe_tributaria : null,
     disponivel_ate: f.disponivel_ate || null,
+    isento_ir: debenture ? f.isento_ir === "SIM" : null,
+    publico: debenture ? (base?.publico ?? null) : null,
   };
   return { body, errors };
 }
@@ -440,6 +447,18 @@ export function ProductForm({ open, onOpenChange, product, plataformas = [], ini
                 </>
               ) : (
                 <>
+                  {f.tipo === "DEBENTURE" && (
+                    <Field label="Isenta de IR (Lei 12.431)" error={fieldErrors.isento_ir}>
+                      {(id, d) => (
+                        <select id={id} aria-describedby={d} aria-invalid={!!fieldErrors.isento_ir} value={f.isento_ir}
+                          onChange={(e) => set("isento_ir", e.target.value as FormState["isento_ir"])} className={inputCls(fieldErrors.isento_ir)}>
+                          <option value="">Escolha…</option>
+                          <option value="SIM">Sim, incentivada</option>
+                          <option value="NAO">Não, tributada</option>
+                        </select>
+                      )}
+                    </Field>
+                  )}
                   <Field label="Vencimento" error={fieldErrors.data_vencimento}>
                     {(id, d) => (
                       <input id={id} aria-describedby={d} aria-invalid={!!fieldErrors.data_vencimento} type="date" min={isoTomorrow()} value={f.data_vencimento}

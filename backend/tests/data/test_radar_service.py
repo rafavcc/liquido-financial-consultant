@@ -217,3 +217,38 @@ def test_importar_precos_futuro(tmp_path):
     with pytest.raises(ValueError, match="futuro: 04/12/2026"):
         svc.importar_precos(PRECOS, date(2026, 12, 3))
     assert repo.dates("anbima_cri_cra", 10) == []
+
+
+
+def test_dados_debentures_usa_fixtures(tmp_path):
+    svc, _, spy, _ = _svc(tmp_path)
+    dados = svc.dados_debentures(HOJE)
+    assert dados.incentivadas["NTEN11"] is True
+    assert dados.anbima is not None and dados.anbima.data == HOJE
+    assert not any("cvm" in u for u in spy.urls)  # só SND e ANBIMA
+
+
+def test_http_radar_espera_no_maximo_20s_sem_resposta():
+    from app.data.radar import HttpRadarFetchers
+
+    vistos = []
+
+    def handler(request):
+        vistos.append(request.extensions["timeout"])
+        return httpx.Response(200, content=b"ok")
+
+    HttpRadarFetchers(httpx.Client(transport=httpx.MockTransport(handler))).download("https://x/a.txt")
+    assert vistos == [{"connect": 20, "read": 20, "write": 20, "pool": 20}]
+
+
+def test_dados_debentures_nao_tenta_de_novo_logo_apos_falha(tmp_path):
+    svc, _, spy, relogio = _svc(tmp_path, Spy(FixtureRadarFetchers(FIX), falhar="https"))
+    svc.dados_debentures(HOJE)
+    assert spy.urls  # tentou
+    spy.urls.clear()
+    relogio.t += timedelta(minutes=29)
+    dados = svc.dados_debentures(HOJE)
+    assert spy.urls == [] and dados.incentivadas is None  # dentro da pausa: nem tenta
+    relogio.t += timedelta(minutes=2)
+    svc.dados_debentures(HOJE)
+    assert spy.urls  # passou a pausa: tenta de novo

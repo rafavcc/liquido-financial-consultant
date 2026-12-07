@@ -11,8 +11,10 @@ e do Nubank. Responda **somente** com o JSON pedido, sem texto antes ou depois.
 
 ## Campos de cada oferta
 
-- `tipo`: CDB, LCI, LCA, LCD, CRI, CRA, FUNDO_RF (fundo de renda fixa), TESOURO (Tesouro Direto) ou
-  OUTRO (LF, CDCA, CPR, debênture, fundo multimercado e qualquer outra coisa). O tipo costuma ser o
+- `tipo`: CDB, LCI, LCA, LCD, CRI, CRA, DEBENTURE, FUNDO_RF (fundo de renda fixa), TESOURO (Tesouro
+  Direto) ou OUTRO (LF, CDCA, CPR, fundo multimercado e qualquer outra coisa). Debênture: linha da aba
+  "Debêntures", a palavra "debênture", ou código de 4 letras seguidas de 2 ou 3 caracteres (`ORIG22`,
+  `ARTRB8`, `CEEBF3`); o nome da linha é o próprio emissor ("ARTERIS S.A.") e vai em `emissor`. O tipo costuma ser o
   começo do nome ("LCI CEF - NOV/2028", "CRA - ARMAC", "LCI - Pós-fixado").
 - `emissor`: o banco ou empresa que emite, **completo, como aparece** ("Banco BTG Pactual",
   "Banco Original", "Cloudwalk Infinitepay" — no Nubank, a linha "Emissor"; no app do BTG, a linha
@@ -40,6 +42,8 @@ e do Nubank. Responda **somente** com o JSON pedido, sem texto antes ou depois.
 - `codigo`: código do papel, se aparecer (ex.: "CRA0240066D", "22L2288690").
 - `juros`: pagamento de juros como aparece ("Mensal", "Semestral", "No vencimento"); "-" se for "-".
 - `amortizacao`: como aparece ("No Vencimento", "Anual a partir de 15/03/2032").
+- `selos`: os selos de texto da linha, **como aparecem** ("Isento IR", "Investidor Qualificado",
+  "Sofisticado", "Mercado secundário"). Lista vazia se não houver.
 - `cortada`: `true` **só** se o cartão ou linha está cortado na borda do print e faltam a taxa ou o
   vencimento. Nome abreviado com "..." **não** é cortada. Na dúvida, `false`.
 

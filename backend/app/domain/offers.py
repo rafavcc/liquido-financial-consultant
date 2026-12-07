@@ -34,16 +34,21 @@ def is_expired(data: ProductData, settings: Settings, today: date) -> bool:
     return idade is not None and idade >= settings.oferta_expira_dias
 
 
+def _coupon_message(data: ProductData, settings: Settings) -> str:
+    juros = _JUROS[data.juros_periodicos]
+    if data.tipo in settings.ir_exempt_types or data.isento_ir is True:
+        return f"Paga juros {juros}; calculado como se pagasse tudo no vencimento"
+    msg = f"Paga juros {juros}; IR calculado cupom a cupom, com os cupons rendendo no próprio papel"
+    return msg + ("; a amortização não entra na conta" if data.amortizacao is not None else "")
+
+
 def offer_alerts(data: ProductData, settings: Settings, today: date) -> list[Alert]:
     alertas: list[Alert] = []
     if data.juros_periodicos is not None:
         alertas.append(
             Alert(
                 code=AlertCode.MODELO_SIMPLIFICADO,
-                message=(
-                    f"Paga juros {_JUROS[data.juros_periodicos]}; "
-                    "calculado como se pagasse tudo no vencimento"
-                ),
+                message=_coupon_message(data, settings),
             )
         )
     elif data.amortizacao is not None:

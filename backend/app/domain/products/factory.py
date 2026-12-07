@@ -1,4 +1,4 @@
-from app.domain.products.bank import CDB, CRA, CRI, LCA, LCD, LCI
+from app.domain.products.bank import CDB, CRA, CRI, LCA, LCD, LCI, Debenture
 from app.domain.products.base import Product, ProductData, ProductType
 from app.domain.products.fund import FundoRendaFixa
 
@@ -9,6 +9,7 @@ _BUILDERS: dict[ProductType, type[Product]] = {
     ProductType.LCD: LCD,
     ProductType.CRI: CRI,
     ProductType.CRA: CRA,
+    ProductType.DEBENTURE: Debenture,
     ProductType.FUNDO_RF: FundoRendaFixa,
 }
 
