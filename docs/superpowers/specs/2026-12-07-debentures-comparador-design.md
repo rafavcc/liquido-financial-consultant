@@ -107,8 +107,11 @@ paga 20%, o 2º e o 3º pagam 17,5%, e do 4º em diante 15%. O líquido fica uns
 - **Ordem:** a isenção pelo selo é lida **antes** de `choose_rate`, e `choose_rate` passa a recebê-la
   (hoje decide por `tipo in ir_exempt_types`, `selection.py:57,73`). Debênture com selo isento se comporta
   como CRA na escolha da taxa (descarta "equivalente CDB" e o bruto equivalente); sem selo, como CDB.
-- Selo de investidor qualificado ou profissional: nota `Público: investidor qualificado` e alerta no
-  card (veja §8, pergunta 1).
+- Selo de investidor qualificado: a oferta **entra normalmente** (o usuário tem mais de R$ 1 milhão
+  investido; decisão de 2026-12-07), com nota `Público: investidor qualificado` e um selo informativo
+  "Qualificado" no card, para lembrar que a plataforma pode pedir o termo de declaração antes da compra.
+  Não é alerta de risco e não muda a ordenação. Selo de investidor **profissional** (R$ 10 milhões):
+  mesmo tratamento, selo "Profissional".
 
 ### 5.3 Conferência pelo código (nova, `app/imports/conferencia.py`)
 Entrada: o código, o indexador e a isenção lidos do print. Fontes: o snapshot do SND
@@ -150,11 +153,12 @@ alíquotas em `Settings`, testes sem rede (fixtures do SND e da ANBIMA já exist
 `tests/fixtures/radar/`), TDD, alertas `PROJECAO` onde houver projeção.
 
 ## 8. Perguntas ao usuário
-1. Debêntures marcadas "Investidor Qualificado" (COELBA, CELPE no print do BTG): o usuário é
-   qualificado? Se não, importar com alerta, ou descartar?
+Nenhuma em aberto.
 
 ## 9. Decidido pelo usuário
 - Abordagem B; nível 2 de IR; todas as debêntures (isentas e tributadas).
+- Ofertas para investidor qualificado entram normalmente, com selo informativo (o usuário tem o patrimônio;
+  a declaração à corretora é feita por ele quando precisar).
 
 ## 10. Calls do orquestrador (corrigíveis)
 - Isenção desconhecida vira tributada (não favorece a debênture).
@@ -163,5 +167,4 @@ alíquotas em `Settings`, testes sem rede (fixtures do SND e da ANBIMA já exist
   dado atual).
 - Divergência print × fonte oficial: campo vazio no formulário, os dois valores na mensagem.
 - Código do papel sem campo próprio; `offer_key` igual.
-- Investidor qualificado (enquanto o usuário não responder §8): importar com alerta, via um `AlertCode`
-  novo `PUBLICO_RESTRITO`.
+
