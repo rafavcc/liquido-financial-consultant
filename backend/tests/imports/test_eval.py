@@ -262,3 +262,22 @@ def test_results_saved_after_each_print_and_rerun_resumes(tmp_path, monkeypatch)
 
     assert ev.main([str(tmp_path / "prints"), "--servidor", "strata", "--refazer"]) == 0
     assert len(posts) == 5
+
+
+def test_servidor_strata_never_calls_unsloth_when_strata_goes_away_mid_run(tmp_path, monkeypatch):
+    import httpx
+
+    state = {"up": True}
+
+    def strata(r):
+        if not state["up"]:
+            raise httpx.ConnectError("refused")
+        if r.url.path.endswith("/models"):
+            return _strata_loaded(r)
+        state["up"] = False  # Strata fechado depois do 1º print
+        return httpx.Response(200, json={"choices": [{"message": {"content": OK_RAW}}]})
+
+    ev, calls = _servers(monkeypatch, tmp_path, strata)
+    (tmp_path / "prints" / "b.png").write_bytes(b"\x89PNG\r\n\x1a\nb")
+    ev.main([str(tmp_path / "prints"), "--servidor", "strata"])
+    assert not any(h == "unsloth" for h, _ in calls)

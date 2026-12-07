@@ -226,7 +226,8 @@ def main(argv: list[str]) -> int:
         print(f"{n} print(s) na fila de importação: o worker vai chamar o LLM. Espere terminar ou pare o "
               "worker (systemctl --user stop liquido) antes de avaliar.")
         return 1
-    client = client_from_env(httpx.Client())  # Strata preferido, Unsloth reserva
+    # Strata preferido, Unsloth reserva; avaliando o Strata, sem reserva: Strata fora vira erro do print
+    client = client_from_env(httpx.Client(), only_strata=args.servidor == "strata")
     if client is None:
         print("Defina STRATA_BASE_URL ou LLM_BASE_URL e CASA_LLM_MODEL para avaliar.")
         return 1

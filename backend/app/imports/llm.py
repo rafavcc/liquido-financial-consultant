@@ -332,11 +332,14 @@ class FallbackLlmClient:
         return self._chosen.model_name() if self._chosen else None
 
 
-def client_from_env(http: httpx.Client) -> LlmClient | None:
-    """Strata (STRATA_BASE_URL) preferido; Unsloth (LLM_BASE_URL + CASA_LLM_MODEL) reserva ou único."""
+def client_from_env(http: httpx.Client, only_strata: bool = False) -> LlmClient | None:
+    """Strata (STRATA_BASE_URL) preferido; Unsloth (LLM_BASE_URL + CASA_LLM_MODEL) reserva ou único.
+
+    only_strata: sem reserva (avaliação do Strata): Strata fora vira erro, nunca Unsloth.
+    """
     lock = threading.RLock()
     strata_cfg, unsloth_cfg = LlmConfig.strata_from_env(), LlmConfig.from_env()
-    unsloth = OpenAICompatClient(unsloth_cfg, http, lock) if unsloth_cfg else None
+    unsloth = OpenAICompatClient(unsloth_cfg, http, lock) if unsloth_cfg and not only_strata else None
     if strata_cfg is None:
         return unsloth
     return FallbackLlmClient(OpenAICompatClient(strata_cfg, http, lock), unsloth)
