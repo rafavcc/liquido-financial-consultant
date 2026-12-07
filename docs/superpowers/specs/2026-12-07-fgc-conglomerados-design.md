@@ -1,6 +1,6 @@
 # FGC por conglomerado (Bruto + Liquido) — design
 
-Data: 2026-12-07 · Status: em revisão pelo usuário
+Data: 2026-12-07 · Status: aprovado (2026-12-07)
 
 ## 1. Intenção
 
@@ -194,6 +194,9 @@ Grupos juntados à mão: J&F = C0080903 + C0088022   [Desfazer]   [Juntar grupos
   (bancos vinculados pelo grupo do IF.data, o resto pelo nome do emissor).
 - Instituições inativas ou fora da data-base atual continuam vinculáveis, com o grupo da última data-base em que aparecem.
 
-## 10. Fora deste escopo (achado na revisão)
-- O Liquido trata **toda LCD como coberta pelo FGC** (`COVERAGE` em `app/domain/products/base.py`), mas o Bruto
-  considera o BNDES fora do FGC. A cobertura da LCD precisa ser verificada à parte; não muda este design.
+## 10. LCD (decisão do usuário, 2026-12-07)
+- A LCD é emitida por bancos de desenvolvimento públicos (BNDES), que não são associados ao FGC, mas o usuário a
+  considera segura **como se fosse** coberta (risco do governo). O Liquido mantém a cobertura atual da LCD no ranking
+  de segurança, mas **a LCD não entra no limite por conglomerado**: não gera `FGC_CONGLOMERADO` nem
+  `FGC_SEM_VINCULO` e não aparece em "Emissores sem vínculo". No Bruto, nada muda (o BNDES já fica fora do FGC).
+
