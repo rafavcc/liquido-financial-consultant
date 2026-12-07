@@ -60,7 +60,7 @@ function GrupoRow({ g, juntando, marcado, onMarcar, desvincular, separar }: {
             <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2 text-xs text-muted">
               {g.vinculado && g.emissores.map((e) => (
                 <span key={e} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5">
-                  {e}
+                  {e}{g.emissores_auto.includes(e) && <span className="text-muted"> (automático)</span>}
                   <button type="button" className="text-accent" aria-label={`Desvincular ${e}`} title="Desvincular" onClick={() => desvincular(e)}>×</button>
                 </span>
               ))}

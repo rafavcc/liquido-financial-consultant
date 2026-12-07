@@ -42,14 +42,15 @@ def _sugestao(s: dict) -> dict:
 _MALFORMADO = (KeyError, TypeError, ValueError, ArithmeticError, AttributeError)
 
 
-def _grupo(g: dict, s: Settings, ofertas_do_grupo: list[str]) -> dict:
+def _grupo(g: dict, s: Settings, ofertas_do_grupo: list[str], auto: set[str]) -> dict:
     total, limite = Decimal(g["total"]), s.fgc_limite
+    emissores = sorted({p["issuer"] for p in g["positions"] if p.get("issuer")} | set(ofertas_do_grupo))
     status = "acima" if total > limite else "aviso" if total >= s.fgc_aviso_pct * limite else "ok"
     return {
         "chave": g["key"], "rotulo": g["label"], "instituicoes": g.get("institutions", []), "vinculado": g["linked"],
         "inativo": g.get("inactive", False), "total": str(total), "pct_limite": str((total / limite).quantize(_PCT)),
         "folga": str(max(limite - total, Decimal(0))), "status": status,
-        "emissores": sorted({p["issuer"] for p in g["positions"] if p.get("issuer")} | set(ofertas_do_grupo)),
+        "emissores": emissores, "emissores_auto": [e for e in emissores if e in auto],
         "posicoes": [{"nome": p["name"], "instituicao": p["institution"], "valor": p["value"], "data": p["reference_date"]}
                      for p in g["positions"]],
     }  # fmt: skip
@@ -80,12 +81,15 @@ def exposicao(c: Container = Depends(get_container)) -> dict:
     ofertas = _ofertas_fgc(c)
     try:
         d = c.bruto.exposure()
-        nomes = list(dict.fromkeys([*ofertas, *(u["name"] for u in d.get("unlinked", []))]))
+        emissores_carteira = [p["issuer"] for g in d["groups"] for p in g["positions"] if p.get("issuer")]
+        nomes = list(dict.fromkeys([*ofertas, *(u["name"] for u in d.get("unlinked", [])), *emissores_carteira]))
         res = c.bruto.resolve(nomes) if nomes else {"results": {}}
     except BrutoUnavailable as e:
         return _vazio(settings, e.motivo)
     except BrutoError as e:
         return _vazio(settings, e.detail)
+    except _MALFORMADO:
+        return _vazio(settings, "Bruto respondeu algo inesperado")
     try:
         return _montar(d, res["results"], ofertas, settings)
     except _MALFORMADO:
@@ -97,7 +101,8 @@ def _montar(d: dict, res: dict, ofertas: dict[str, list[str]], settings: Setting
     for nome, r in res.items():
         if r.get("linked"):
             por_chave.setdefault(r["key"], []).append(nome)
-    todos = [_grupo(g, settings, por_chave.get(g["key"], [])) for g in d["groups"]]
+    auto = {nome for nome, r in res.items() if r.get("linked") and r.get("auto")}
+    todos = [_grupo(g, settings, por_chave.get(g["key"], []), auto) for g in d["groups"]]
     grupos = sorted(todos, key=lambda g: -Decimal(g["pct_limite"]))
     limite = settings.fgc_limite
     totais = [Decimal(g["total"]) for g in todos]

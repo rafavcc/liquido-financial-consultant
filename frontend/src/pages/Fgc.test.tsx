@@ -17,7 +17,7 @@ const mocked = vi.mocked(api, true);
 
 const grupo = (g: Partial<FgcGrupo>): FgcGrupo => ({
   chave: "C0080336", rotulo: "BANCO BTG PACTUAL S.A.", instituicoes: ["BANCO BTG PACTUAL S.A.", "BANCO PAN S.A."], vinculado: true, inativo: false,
-  total: "80000.00", pct_limite: "0.3200", folga: "170000.00", status: "ok", emissores: ["Banco Pan S.A."],
+  total: "80000.00", pct_limite: "0.3200", folga: "170000.00", status: "ok", emissores: ["Banco Pan S.A."], emissores_auto: ["Banco Pan S.A."],
   posicoes: [{ nome: "LCA Pan 94% CDI", instituicao: "btg", valor: "80000.00", data: "2026-11-30" }], ...g,
 });
 
@@ -130,4 +130,14 @@ test("desfazer uma junção fica dentro do grupo juntado", async () => {
   await userEvent.click(within(linhas[0]).getByText("J&F"));
   await userEvent.click(within(linhas[0]).getByRole("button", { name: "Separar J&F" }));
   await waitFor(() => expect(mocked.fgcSeparar).toHaveBeenCalledWith(1));
+});
+
+test("vínculo automático aparece marcado e pode ser desfeito", async () => {
+  mocked.fgcDesvincular.mockResolvedValue(undefined);
+  setup();
+  const linhas = await screen.findAllByTestId("fgc-grupo");
+  const dica = within(linhas[1]).getByRole("tooltip", { hidden: true });
+  expect(dica).toHaveTextContent("Banco Pan S.A. (automático)");
+  await userEvent.click(within(dica).getByRole("button", { name: "Desvincular Banco Pan S.A.", hidden: true }));
+  await waitFor(() => expect(mocked.fgcDesvincular).toHaveBeenCalledWith("Banco Pan S.A."));
 });

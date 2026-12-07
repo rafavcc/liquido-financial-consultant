@@ -149,3 +149,6 @@ def test_grupo_lista_emissores_vinculados(tmp_path):
     assert c.post("/api/products", json=produto(nome="CDB Original", emissor="Banco Original")).status_code == 201
     jf = c.get("/api/fgc").json()["grupos"][0]
     assert jf["emissores"] == ["Banco Original", "Banco Original S.A.", "PicPay Bank"]
+    assert jf["emissores_auto"] == []
+    btg = c.get("/api/fgc").json()["grupos"][1]
+    assert btg["emissores"] == ["Banco Pan S.A."] and btg["emissores_auto"] == ["Banco Pan S.A."]  # vinculado sozinho pelo Bruto

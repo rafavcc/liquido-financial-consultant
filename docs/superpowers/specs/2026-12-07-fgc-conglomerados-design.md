@@ -217,3 +217,15 @@ oferta com grafias diferentes) e emissores de ofertas onde ele não tem nada (ex
 - **Comparador:** oferta sem vínculo de um grupo onde você não tem nada não gera `FGC_SEM_VINCULO`; conta como
   exposição zero (só a oferta, rótulo = grupo provável). `FGC_SEM_VINCULO` fica para quando você já tem saldo no nome
   ou no grupo provável.
+
+## 12. Vínculo automático quando não há dúvida (pedido do usuário, 2026-12-07)
+Corrige a decisão de "todo vínculo confirmado pelo usuário" (seção 5.2) para os casos sem ambiguidade:
+- **Bruto** (`ifdata.store.auto_match`): candidatos = instituições **ativas** da base mais recente, de tipos que
+  emitem produto coberto pelo FGC (bancos, Caixa, SCFI, SCI, companhia hipotecária, APE; **não** DTVM, corretora, IP,
+  SCD, leasing, consórcio, cooperativa — esta é do FGCoop), com uma palavra distintiva em comum com o nome. Um nome
+  exatamente igual vence; senão, todos os candidatos precisam estar no **mesmo** grupo. Na dúvida, pergunta.
+- Vincula com origem `auto` ao montar a exposição (`GET /api/fgc`, dashboard) e no `resolve`; o `resolve` devolve
+  `auto: true` nos vinculados assim.
+- Desvincular (qualquer vínculo) grava o nome em `AutoLinkBlock`: ele nunca mais é vinculado sozinho. Vincular à mão
+  apaga o bloqueio.
+- **Liquido:** cada grupo traz `emissores_auto`; na composição o nome aparece com "(automático)" e o × de sempre.
