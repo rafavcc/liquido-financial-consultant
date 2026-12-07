@@ -75,7 +75,7 @@ cd frontend && npx playwright test --trace off     # e2e (offline, com fixtures)
   design (`valor_liquido`, `data_vencimento`, `come_cotas`, `LCI`). Não traduza termos do mercado.
 - UI 100% em pt-BR. Moeda `R$ 1.234,56`, datas `dd/mm/aaaa`, percentuais `13,65%`.
 - Commits pequenos, mensagem no padrão `tipo(escopo): descrição` (feat, fix, test, docs, chore, refactor).
-- Branch de trabalho: `claude/epic-einstein-30gtug`.
+- Branch de trabalho: `main` (commits direto nela; sem branches de feature).
 
 ## Fluxo com agentes
 
