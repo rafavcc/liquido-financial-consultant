@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { Mudancas, RadarView, TituloRadar } from "../api/types";
@@ -17,6 +17,7 @@ import {
   filtrar,
   formatPremio,
   formatTaxa,
+  mensagemImportacao,
   mesAno,
   type FiltroRadar,
 } from "../lib/radar";
@@ -295,7 +296,7 @@ function Cabecalho({ v }: { v: RadarView }) {
     v.data_anbima ? `Debêntures de ${formatDate(v.data_anbima)}` : "Debêntures: sem dados",
     v.data_cvm ? `CRA/CRI: CVM ${mesAno(v.data_cvm)}` : "CRA/CRI: sem dados da CVM",
   ];
-  if (v.data_precos) partes.push(`preços de CRI/CRA de ${formatDate(v.data_precos)}`);
+  partes.push(`Preços de CRI/CRA: ${v.data_precos ? formatDate(v.data_precos) : "nenhum arquivo enviado"}`);
   return (
     <div className="space-y-0.5 text-sm text-muted">
       <p>{partes.join(" · ")}</p>
@@ -316,6 +317,11 @@ export function Radar() {
     mutationFn: api.atualizarRadar,
     onSuccess: (data) => qc.setQueryData(["radar"], data),
   });
+  const enviar = useMutation({
+    mutationFn: api.enviarPrecos,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["radar"] }),
+  });
+  const arquivoRef = useRef<HTMLInputElement>(null);
   const [filtro, setFiltro] = useState<FiltroRadar>(FILTRO_INICIAL);
   const v = q.data;
   const visiveis = useMemo(() => (v ? filtrar(v.titulos, filtro) : []), [v, filtro]);
@@ -350,6 +356,35 @@ export function Radar() {
           {atualizar.isPending ? "Atualizando… (pode levar alguns minutos)" : "Atualizar agora"}
         </button>
       </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+        <label className="cursor-pointer rounded-lg border border-line bg-surface px-3 py-1.5 font-medium text-ink hover:text-accent">
+          {enviar.isPending ? "Enviando…" : "Enviar preços de CRI/CRA"}
+          <input
+            ref={arquivoRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="sr-only"
+            disabled={enviar.isPending}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) enviar.mutate(f);
+              if (arquivoRef.current) arquivoRef.current.value = "";
+            }}
+          />
+        </label>
+        <span>Exporte a lista de CRI e CRA no site ANBIMA Data e envie o arquivo aqui (um por semana basta).</span>
+      </div>
+      {enviar.data && !enviar.isPending && (
+        <div role="status" className="rounded-xl border border-pos/30 bg-pos-bg px-3 py-2 text-sm text-pos">
+          {mensagemImportacao(enviar.data)}
+        </div>
+      )}
+      {enviar.error && (
+        <div role="alert" className="rounded-xl border border-neg/30 bg-neg-bg px-3 py-2 text-sm text-neg">
+          {enviar.error instanceof ApiError ? enviar.error.messages.join(" ") : "Não foi possível enviar o arquivo."}
+        </div>
+      )}
 
       {atualizar.error && (
         <div role="alert" className="rounded-xl border border-neg/30 bg-neg-bg px-3 py-2 text-sm text-neg">

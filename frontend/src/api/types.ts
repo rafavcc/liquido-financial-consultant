@@ -280,5 +280,12 @@ export interface TituloDetalhe {
   titulo: TituloRadar;
   anbima: Record<string, unknown> | null;
   cvm: Record<string, unknown> | null;
+  preco?: Record<string, unknown> | null;
   historico: PontoHistorico[];
+}
+
+export interface ImportacaoPrecos {
+  datas: string[];
+  novas: string[];
+  titulos: number;
 }

@@ -1,5 +1,5 @@
 import { titulo } from "../test/radar";
-import { ALERTAS, filtrar, formatPremio, formatTaxa, type FiltroRadar } from "./radar";
+import { ALERTAS, filtrar, formatPremio, formatTaxa, mensagemImportacao, type FiltroRadar } from "./radar";
 
 
 test("formatTaxa por indexador", () => {
@@ -39,4 +39,16 @@ test("filtrar", () => {
   expect(cods({ venceAte: "2029-01-01" })).toEqual(["C1", "C2"]);
   expect(cods({ soPossoComprar: true })).toEqual(["D1", "C1"]);
   expect(cods({ esconderEmAtraso: true })).toEqual(["D1", "C1", "R1"]);
+});
+
+test("mensagemImportacao", () => {
+  expect(mensagemImportacao({ datas: ["2026-12-03", "2026-12-04"], novas: ["2026-12-03", "2026-12-04"], titulos: 12 })).toBe(
+    "Preços de 03/12/2026 a 04/12/2026 importados (2 dias novos)",
+  );
+  expect(mensagemImportacao({ datas: ["2026-12-04"], novas: ["2026-12-04"], titulos: 12 })).toBe(
+    "Preços de 04/12/2026 importados (1 dia novo)",
+  );
+  expect(mensagemImportacao({ datas: ["2026-12-04"], novas: [], titulos: 12 })).toBe(
+    "Preços de 04/12/2026 importados (nenhum dia novo)",
+  );
 });

@@ -1,6 +1,7 @@
 """Baixa as fontes do Radar (ANBIMA, SND, CVM), guarda fotos e histórico e monta a entrada do domínio."""
 
 import hashlib
+import json
 import logging
 import threading
 from collections.abc import Callable
@@ -12,6 +13,7 @@ from urllib.parse import urlparse
 import httpx
 from pydantic_core import to_jsonable_python
 
+from app.data.anbima_data_precos import parse_precos
 from app.data.anbima_debentures import decode, parse_debentures
 from app.data.cvm import parse_informe, parse_ofertas
 from app.data.market import describe_error
@@ -20,6 +22,8 @@ from app.data.snd import parse_incentivadas
 from app.domain.calendar import BusinessCalendar
 from app.domain.radar_models import (
     ArquivoAnbima,
+    ArquivoPrecos,
+    ImportacaoPrecos,
     CertificadoCvm,
     EntradaRadar,
     OfertaCvm,
@@ -38,6 +42,7 @@ SND_URL = (
 CVM_URL = "https://dados.cvm.gov.br/dados/SECURIT/DOC/INF_MENSAL_{T}/DADOS/inf_mensal_{t}_{ano}.zip"
 OFERTAS_URL = "https://dados.cvm.gov.br/dados/OFERTA/DISTRIB/DADOS/oferta_distribuicao.zip"
 
+FONTE_PRECOS = "anbima_cri_cra"
 FONTES_DIARIAS = ("snd", "cvm_cra", "cvm_cri", "cvm_ofertas")
 MESES_CVM = 3
 INTERVALO_MINIMO = timedelta(hours=20)
@@ -209,6 +214,35 @@ class RadarService:
             for mes in meses:
                 self._repo.save_snapshot(fonte, mes, to_jsonable_python(por_mes[mes]), agora)
 
+    # ---------- preços de CRI/CRA (arquivo enviado pelo usuário) ----------
+
+    def importar_precos(self, conteudo: bytes, hoje: date) -> ImportacaoPrecos:
+        arquivos = parse_precos(conteudo)
+        futuras = [a.data for a in arquivos if a.data > hoje]
+        if futuras:
+            raise ValueError(f"O arquivo tem datas no futuro: {max(futuras):%d/%m/%Y}")
+        agora = self._now()
+        novas: list[date] = []
+        with self._lock:
+            for arq in arquivos:
+                payload = to_jsonable_python(arq)
+                sha = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+                antiga = self._repo.load_snapshot(FONTE_PRECOS, arq.data)
+                if antiga is not None and antiga.get("sha256") == sha:
+                    continue
+                self._repo.save_snapshot(FONTE_PRECOS, arq.data, {"sha256": sha, "arquivo": payload}, agora)
+                self._repo.save_historico(
+                    FONTE_PRECOS, arq.data, [(t.codigo, t.taxa.valor, t.pct_par) for t in arq.titulos]
+                )
+                novas.append(arq.data)
+            self._repo.save_ok(FONTE_PRECOS, hashlib.sha256(conteudo).hexdigest(), agora)
+        return ImportacaoPrecos(
+            datas=[a.data for a in arquivos], novas=novas, titulos=len(arquivos[-1].titulos)
+        )
+
+    def _precos(self, data_ref: date) -> ArquivoPrecos:
+        return ArquivoPrecos.model_validate(self._repo.load_snapshot(FONTE_PRECOS, data_ref)["arquivo"])
+
     # ---------- leitura ----------
 
     def _anbima(self, data_ref: date) -> ArquivoAnbima:
@@ -230,6 +264,9 @@ class RadarService:
                     cvm += [CertificadoCvm.model_validate(x) for x in self._repo.load_snapshot(fonte, mes)]
             snd = self._repo.dates("snd", 1)
             incentivadas = self._repo.load_snapshot("snd", snd[0]) if snd else None
+            dp = self._repo.dates(FONTE_PRECOS, 2, ate=hoje)
+            precos = self._precos(dp[0]) if dp else None
+            precos_anterior = self._precos(dp[1]) if len(dp) > 1 else None
             of = self._repo.dates("cvm_ofertas", 1)
             ofertas = (
                 [OfertaCvm.model_validate(x) for x in self._repo.load_snapshot("cvm_ofertas", of[0])] if of else []
@@ -241,8 +278,10 @@ class RadarService:
             incentivadas=incentivadas,
             cvm=cvm,
             ofertas=ofertas,
+            precos=precos,
+            precos_anterior=precos_anterior,
         )
 
     def historico(self, codigo: str) -> list[PontoHistorico]:
         with self._lock:
-            return self._repo.historico(codigo, "anbima_deb")
+            return self._repo.historico(codigo, "anbima_deb") or self._repo.historico(codigo, FONTE_PRECOS)

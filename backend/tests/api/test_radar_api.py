@@ -67,3 +67,27 @@ def test_gzip(client):
     r = client.get("/api/radar", headers={"Accept-Encoding": "gzip"})
     assert r.headers.get("content-encoding") == "gzip"
     assert r.json()["titulos"]
+
+
+def test_upload_precos(client):
+    raw = (FIX / "radar" / "precos_cri_cra.csv").read_bytes()
+    r = client.post("/api/radar/precos", files={"arquivo": ("precos.csv", raw, "text/csv")})
+    assert r.status_code == 200, r.text
+    assert r.json()["datas"] == ["2026-12-03", "2026-12-04"]
+    body = client.get("/api/radar").json()
+    assert body["data_precos"] == "2026-12-04"
+    sendas = next(t for t in body["titulos"] if t["codigo"] == "21H1078699")
+    assert sendas["taxa"] == "0.113503"
+    d = client.get("/api/radar/titulos/21H1078699").json()
+    assert d["preco"]["codigo"] == "21H1078699" and len(d["historico"]) == 2
+
+
+def test_upload_invalido(client):
+    r = client.post("/api/radar/precos", files={"arquivo": ("x.csv", b"a;b;c\r\n1;2;3", "text/csv")})
+    assert r.status_code == 422
+    assert "Coluna obrigatória ausente" in r.json()["detail"]
+
+
+def test_upload_grande(client):
+    r = client.post("/api/radar/precos", files={"arquivo": ("x.csv", b"0" * (6 * 1024 * 1024), "text/csv")})
+    assert r.status_code == 413 and r.json() == {"detail": "Arquivo maior que 5 MB"}

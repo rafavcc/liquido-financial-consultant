@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -110,8 +110,8 @@ class EntradaRadar(BaseModel):
     incentivadas: dict[str, bool] | None
     cvm: list[CertificadoCvm]  # 3 meses mais recentes de cada tipo
     ofertas: list[OfertaCvm]
-    precos: Any = None  # Task 10: ArquivoPrecos | None
-    precos_anterior: Any = None
+    precos: "ArquivoPrecos | None" = None  # arquivo de preços de CRI/CRA mais recente (upload do usuário)
+    precos_anterior: "ArquivoPrecos | None" = None
 
 
 TipoTitulo = Literal["DEB", "CRA", "CRI"]
@@ -144,3 +144,37 @@ class Mudancas(BaseModel):
     preco_caiu: list[MudancaPreco] = []
     entraram_em_atraso: list[str] = []
     ofertas_recentes: list[OfertaCvm] = []
+
+
+class PrecoCertificado(BaseModel):
+    """Linha do arquivo de preços de CRI/CRA exportado pelo usuário do ANBIMA Data (spec 3.5)."""
+
+    codigo: str
+    tipo: Literal["CRA", "CRI"]
+    devedor: str | None  # coluna "Risco de Crédito"
+    securitizadora: str  # coluna "Emissor"
+    vencimento: date | None  # 31/12/9999 → None
+    indexador_texto: str
+    taxa: Taxa  # valor = taxa indicativa de mercado (fração; % do DI: 1.010402)
+    taxa_compra: Decimal | None
+    taxa_venda: Decimal | None
+    desvio_padrao: Decimal | None
+    pu: Decimal | None
+    pct_par: Decimal | None
+    duration_du: Decimal | None
+    pct_reune: Decimal | None
+    referencia_ntnb: date | None
+
+
+class ArquivoPrecos(BaseModel):
+    data: date
+    titulos: list[PrecoCertificado]
+
+
+class ImportacaoPrecos(BaseModel):
+    datas: list[date]
+    novas: list[date]
+    titulos: int  # títulos do dia mais recente
+
+
+EntradaRadar.model_rebuild()

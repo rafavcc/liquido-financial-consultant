@@ -180,3 +180,40 @@ def test_cvm_ano_anterior_404_mantem_o_atual(tmp_path):
     assert any(u.endswith("inf_mensal_cra_2025.zip") for u in spy.urls)
     assert repo.load_status("cvm_cra").erro is None
     assert repo.dates("cvm_cra", 10) == [date(2026, 10, 1)]
+
+
+PRECOS = (FIX / "precos_cri_cra.csv").read_bytes()
+
+
+class SemRede:
+    def download(self, url):
+        raise AssertionError(f"o upload não pode baixar nada: {url}")
+
+
+def test_importar_precos(tmp_path):
+    svc, repo, _, _ = _svc(tmp_path, SemRede())
+    r = svc.importar_precos(PRECOS, date(2026, 12, 6))
+    assert r.datas == [date(2026, 12, 3), date(2026, 12, 4)]
+    assert r.novas == r.datas and r.titulos == 12
+    criado = repo._conn.execute(
+        "SELECT criado_em FROM radar_snapshots WHERE fonte='anbima_cri_cra' AND data_ref='2026-12-04'"
+    ).fetchone()[0]
+    r2 = svc.importar_precos(PRECOS, date(2026, 12, 7))
+    assert r2.novas == [] and r2.datas == r.datas
+    assert (
+        repo._conn.execute(
+            "SELECT criado_em FROM radar_snapshots WHERE fonte='anbima_cri_cra' AND data_ref='2026-12-04'"
+        ).fetchone()[0]
+        == criado
+    )
+    assert len(svc.historico("21H1078699")) == 2
+    assert repo.load_status("anbima_cri_cra").sha256
+    e = svc.carregar_entrada(date(2026, 12, 6))
+    assert e.precos.data == date(2026, 12, 4) and e.precos_anterior.data == date(2026, 12, 3)
+
+
+def test_importar_precos_futuro(tmp_path):
+    svc, repo, _, _ = _svc(tmp_path, SemRede())
+    with pytest.raises(ValueError, match="futuro: 04/12/2026"):
+        svc.importar_precos(PRECOS, date(2026, 12, 3))
+    assert repo.dates("anbima_cri_cra", 10) == []

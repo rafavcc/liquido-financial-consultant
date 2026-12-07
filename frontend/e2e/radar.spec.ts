@@ -25,3 +25,13 @@ test("Radar: vazio, atualizar, lista dentro do prazo e detalhe", async ({ page }
   await expect(page).toHaveURL(/\/radar$/);
   await expect(com.getByTestId("codigo").first()).toBeVisible();
 });
+
+test("Radar: enviar o arquivo de preços de CRI/CRA", async ({ page }) => {
+  await page.goto("/radar");
+  const arquivo = new URL("../../backend/tests/fixtures/radar/precos_cri_cra.csv", import.meta.url).pathname;
+  await page.getByLabel(/Enviar preços de CRI\/CRA/).setInputFiles(arquivo);
+  await expect(page.getByText("Preços de 03/12/2026 a 04/12/2026 importados (2 dias novos)")).toBeVisible();
+  await expect(page.getByText(/Preços de CRI\/CRA: 04\/12\/2026/)).toBeVisible();
+  const com = page.getByRole("region", { name: /Com preço de mercado/ });
+  await expect(com.getByTestId("codigo").filter({ hasText: /^21H1078699$/ })).toBeVisible();
+});

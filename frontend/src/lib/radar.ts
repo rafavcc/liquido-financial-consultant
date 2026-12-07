@@ -1,5 +1,5 @@
-import type { AlertaRadar, IndexadorRadar, RotuloRadar, TipoTitulo, TituloRadar } from "../api/types";
-import { formatPct, formatPctSigned } from "./format";
+import type { AlertaRadar, ImportacaoPrecos, IndexadorRadar, RotuloRadar, TipoTitulo, TituloRadar } from "../api/types";
+import { formatDate, formatPct, formatPctSigned } from "./format";
 
 export type Tom = "warn" | "neg" | "info";
 
@@ -159,4 +159,14 @@ export function mesAno(iso: string | null): string {
   if (!iso) return "—";
   const [y, m] = iso.split("-");
   return `${MESES[Number(m) - 1]}/${y}`;
+}
+
+/** "Preços de 03/12/2026 a 04/12/2026 importados (2 dias novos)". */
+export function mensagemImportacao(r: ImportacaoPrecos): string {
+  const ini = formatDate(r.datas[0]);
+  const fim = formatDate(r.datas[r.datas.length - 1]);
+  const periodo = ini === fim ? ini : `${ini} a ${fim}`;
+  const n = r.novas.length;
+  const novos = n === 0 ? "nenhum dia novo" : n === 1 ? "1 dia novo" : `${n} dias novos`;
+  return `Preços de ${periodo} importados (${novos})`;
 }

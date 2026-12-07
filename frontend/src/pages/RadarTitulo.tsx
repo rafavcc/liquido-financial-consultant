@@ -163,7 +163,9 @@ function Conteudo({ d }: { d: TituloDetalhe }) {
           </ul>
         )}
       </section>
-      {d.anbima && <BlocoAnbima a={d.anbima} data={t.taxa_origem === "INDICATIVA" ? t.data_taxa : null} />}
+      {(d.anbima ?? d.preco) && (
+        <BlocoAnbima a={(d.anbima ?? d.preco)!} data={t.taxa_origem === "INDICATIVA" ? t.data_taxa : null} />
+      )}
       {d.cvm && <BlocoCvm c={d.cvm} />}
       <GraficoTaxa pontos={d.historico} />
     </div>

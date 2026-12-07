@@ -1,19 +1,30 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from app.deps import Container, get_container
 from app.domain.calendar import get_calendar
 from app.domain.radar import RadarView, ReferenciaMercado, TituloRadar, montar_radar, montar_titulos
-from app.domain.radar_models import CertificadoCvm, DebentureAnbima, EntradaRadar, PontoHistorico
+from app.domain.radar_models import (
+    CertificadoCvm,
+    DebentureAnbima,
+    EntradaRadar,
+    ImportacaoPrecos,
+    PontoHistorico,
+    PrecoCertificado,
+)
 from app.domain.settings import Settings
 
 router = APIRouter(prefix="/radar")
+
+MAX_PRECOS = 5 * 1024 * 1024
 
 
 class TituloDetalhe(BaseModel):
     titulo: TituloRadar
     anbima: DebentureAnbima | None
     cvm: CertificadoCvm | None
+    preco: PrecoCertificado | None = None
     historico: list[PontoHistorico]
 
 
@@ -52,4 +63,18 @@ def detalhe(codigo: str, c: Container = Depends(get_container)) -> TituloDetalhe
     anbima = next((d for d in entrada.anbima.titulos if d.codigo == codigo), None) if entrada.anbima else None
     certs = [x for x in entrada.cvm if x.codigo == codigo]
     cvm = max(certs, key=lambda x: x.data_referencia) if certs else None
-    return TituloDetalhe(titulo=titulo, anbima=anbima, cvm=cvm, historico=c.radar.historico(codigo))
+    preco = next((p for p in entrada.precos.titulos if p.codigo == codigo), None) if entrada.precos else None
+    return TituloDetalhe(titulo=titulo, anbima=anbima, cvm=cvm, preco=preco, historico=c.radar.historico(codigo))
+
+
+@router.post("/precos")
+async def enviar_precos(arquivo: UploadFile, c: Container = Depends(get_container)) -> ImportacaoPrecos:
+    """Arquivo de preços de CRI/CRA que o usuário exportou do ANBIMA Data no próprio navegador."""
+    if (arquivo.size is not None and arquivo.size > MAX_PRECOS) or len(
+        conteudo := await arquivo.read(MAX_PRECOS + 1)
+    ) > MAX_PRECOS:
+        raise HTTPException(status_code=413, detail="Arquivo maior que 5 MB")
+    try:
+        return await run_in_threadpool(c.radar.importar_precos, conteudo, c.radar_today_fn())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None

@@ -8,7 +8,7 @@ import { Radar } from "./Radar";
 
 vi.mock("../api/client", async (orig) => {
   const real = await orig<typeof import("../api/client")>();
-  return { ...real, api: { radar: vi.fn(), atualizarRadar: vi.fn() } };
+  return { ...real, api: { radar: vi.fn(), atualizarRadar: vi.fn(), enviarPrecos: vi.fn() } };
 });
 const mocked = vi.mocked(api, true);
 
@@ -46,6 +46,7 @@ test("mostra cabeçalho, grupos na ordem, mudanças e alertas", async () => {
   setup();
   expect(await screen.findByText(/Debêntures de 04\/12\/2026/)).toBeInTheDocument();
   expect(screen.getByText(/CVM out\/2026/)).toBeInTheDocument();
+  expect(screen.getByText(/Preços de CRI\/CRA: nenhum arquivo enviado/)).toBeInTheDocument();
   expect(screen.getByText(/Vencendo até 04\/12\/2036 \(10 anos\)/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /mude em Configurações/ })).toHaveAttribute("href", "/configuracoes");
   expect(screen.getByText(/Sem conexão com a fonte/)).toBeInTheDocument();
@@ -85,4 +86,17 @@ test("filtro de tipo esconde os outros", async () => {
   fireEvent.click(screen.getByRole("button", { name: "CRA" }));
   expect(screen.queryByRole("region", { name: /Com preço de mercado/ })).not.toBeInTheDocument();
   expect(screen.getAllByTestId("codigo").map((e) => e.textContent)).toEqual(["CRA022009Q2"]);
+});
+
+test("enviar preços mostra a confirmação e recarrega", async () => {
+  mocked.radar.mockResolvedValue(VIEW);
+  mocked.enviarPrecos.mockResolvedValue({ datas: ["2026-12-03", "2026-12-04"], novas: ["2026-12-04"], titulos: 12 });
+  setup();
+  await screen.findByText(/Debêntures de 04\/12\/2026/);
+  const input = screen.getByLabelText(/Enviar preços de CRI\/CRA/);
+  const file = new File(["x"], "precos.csv", { type: "text/csv" });
+  fireEvent.change(input, { target: { files: [file] } });
+  expect(await screen.findByText("Preços de 03/12/2026 a 04/12/2026 importados (1 dia novo)")).toBeInTheDocument();
+  expect(mocked.enviarPrecos).toHaveBeenCalledWith(file);
+  expect(mocked.radar).toHaveBeenCalledTimes(2);
 });

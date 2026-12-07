@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from app.data.tesouro import TesouroQuote
 from app.domain.calendar import BusinessCalendar
+from app.domain.radar_taxa import parse_taxa
 from app.domain.radar_models import (
     CertificadoCvm,
     DebentureAnbima,
@@ -18,6 +19,8 @@ from app.domain.radar_models import (
     MudancaPreco,
     MudancaTaxa,
     Mudancas,
+    ArquivoPrecos,
+    PrecoCertificado,
     Publico,
     StatusFonte,
     Taxa,
@@ -149,40 +152,72 @@ def _debenture(
     )
 
 
-def _certificado(c: CertificadoCvm, ref: ReferenciaMercado, s: Settings, hoje: date) -> TituloRadar:
+def _certificado(
+    c: CertificadoCvm | None, p: PrecoCertificado | None, data_precos: date | None,
+    ref: ReferenciaMercado, s: Settings, hoje: date,
+) -> TituloRadar:
+    """CRA/CRI a partir da CVM (estrutura e saúde) e/ou do arquivo de preços enviado pelo usuário."""
+    assert c is not None or p is not None
+    com_preco = p is not None and p.taxa.valor is not None
+    if com_preco:
+        taxa, origem, data_taxa = p.taxa, "INDICATIVA", data_precos
+        taxa_texto = p.indexador_texto or (c.taxa_texto if c else "")
+    elif c is not None:
+        taxa, taxa_texto = c.taxa, c.taxa_texto
+        origem = "EMISSAO" if taxa.valor is not None else None
+        data_taxa = c.data_referencia if taxa.valor is not None else None
+    else:
+        taxa, taxa_texto = parse_taxa(p.indexador_texto), p.indexador_texto
+        origem = "EMISSAO" if taxa.valor is not None else None
+        data_taxa = data_precos if taxa.valor is not None else None
+
     alertas: list[Alerta] = []
-    if c.situacao == "EM_ATRASO":
-        alertas.append("EM_ATRASO")
-    if c.publico == "QUALIFICADO":
-        alertas.append("SO_QUALIFICADOS")
-    elif c.publico == "PROFISSIONAL":
-        alertas.append("SO_PROFISSIONAIS")
-    if c.classe == "SUBORDINADA":
-        alertas.append("SUBORDINADA")
-    elif c.classe == "MEZANINO":
-        alertas.append("MEZANINO")
-    alertas.append("SEM_PRECO")
-    if (hoje - c.data_referencia).days > s.radar_dias_cvm_antigo:
-        alertas.append("DADO_ANTIGO")
-    alertas += _alerta_taxa(c.taxa.indexador)
+    if c is not None:
+        if c.situacao == "EM_ATRASO":
+            alertas.append("EM_ATRASO")
+        if c.publico == "QUALIFICADO":
+            alertas.append("SO_QUALIFICADOS")
+        elif c.publico == "PROFISSIONAL":
+            alertas.append("SO_PROFISSIONAIS")
+        if c.classe == "SUBORDINADA":
+            alertas.append("SUBORDINADA")
+        elif c.classe == "MEZANINO":
+            alertas.append("MEZANINO")
+    if p is not None and p.pct_par is not None and p.pct_par < s.radar_limite_pct_par:
+        alertas.append("PRECO_ABAIXO_PAR")
+    if com_preco:
+        if p.pct_reune is None:
+            alertas.append("POUCO_NEGOCIADO")
+        if p.desvio_padrao is not None and p.desvio_padrao > s.radar_limite_desvio:
+            alertas.append("TAXA_INCERTA")
+        if (hoje - data_precos).days > s.radar_dias_precos_antigo:
+            alertas.append("DADO_ANTIGO")
+    else:
+        alertas.append("SEM_PRECO")
+        if c is not None and (hoje - c.data_referencia).days > s.radar_dias_cvm_antigo:
+            alertas.append("DADO_ANTIGO")
+    alertas += _alerta_taxa(taxa.indexador)
+
+    emissor = (p.devedor if p else None) or (c and (c.securitizadora or c.nome_emissao)) or (p.securitizadora if p else "")
+    vencimento = c.vencimento if c is not None and c.vencimento is not None else (p.vencimento if p else None)
     return TituloRadar(
-        codigo=c.codigo,
-        tipo=c.tipo,
-        emissor=c.securitizadora or c.nome_emissao or "",
-        vencimento=c.vencimento,
-        taxa_texto=c.taxa_texto,
-        indexador=c.taxa.indexador,
-        taxa=c.taxa.valor,
-        taxa_origem="EMISSAO" if c.taxa.valor is not None else None,
-        data_taxa=c.data_referencia if c.taxa.valor is not None else None,
-        premio=premio(c.taxa, c.vencimento, ref, s),
-        pct_par=None,
+        codigo=c.codigo if c is not None else p.codigo,
+        tipo=c.tipo if c is not None else p.tipo,
+        emissor=emissor or "",
+        vencimento=vencimento,
+        taxa_texto=taxa_texto,
+        indexador=taxa.indexador,
+        taxa=taxa.valor,
+        taxa_origem=origem,
+        data_taxa=data_taxa,
+        premio=premio(taxa, vencimento, ref, s),
+        pct_par=p.pct_par if p else None,
         ir="ISENTO",
         alertas=alertas,
         rotulos=[],
-        publico=c.publico,
-        em_atraso=c.situacao == "EM_ATRASO",
-        com_preco=False,
+        publico=c.publico if c else None,
+        em_atraso=c is not None and c.situacao == "EM_ATRASO",
+        com_preco=com_preco,
     )
 
 
@@ -198,9 +233,17 @@ def montar_titulos(
         titulos += [
             _debenture(d, entrada.anbima.data, entrada, ref, settings, hoje, cal) for d in entrada.anbima.titulos
         ]
+    vigentes: dict[str, CertificadoCvm] = {}
     if entrada.cvm:
         ate_mes = max(c.data_referencia for c in entrada.cvm)
-        titulos += [_certificado(c, ref, settings, hoje) for c in certificados_vigentes(entrada.cvm, hoje, ate_mes)]
+        vigentes = {c.codigo: c for c in certificados_vigentes(entrada.cvm, hoje, ate_mes)}
+    precos = {p.codigo: p for p in entrada.precos.titulos} if entrada.precos else {}
+    data_precos = entrada.precos.data if entrada.precos else None
+    for codigo in list(vigentes) + [k for k in precos if k not in vigentes]:
+        p = precos.get(codigo)
+        if codigo not in vigentes and p.vencimento is not None and p.vencimento < hoje:
+            continue
+        titulos.append(_certificado(vigentes.get(codigo), p, data_precos, ref, settings, hoje))
     return sorted(titulos, key=_ordem)
 
 
@@ -224,7 +267,7 @@ def data_limite(hoje: date, anos: int) -> date:
 
 
 def _comparar_debentures(
-    atual: ArquivoAnbima, antes: ArquivoAnbima, janela, settings: Settings, m: Mudancas
+    atual: ArquivoAnbima | ArquivoPrecos, antes: ArquivoAnbima | ArquivoPrecos, janela, settings: Settings, m: Mudancas
 ) -> None:
     antigos = {d.codigo: d for d in antes.titulos}
     for d in atual.titulos:
@@ -251,6 +294,16 @@ def calcular_mudancas(entrada: EntradaRadar, settings: Settings, hoje: date) -> 
     if atual is not None and entrada.anbima_5du is not None:
         _comparar_debentures(atual, entrada.anbima_5du, "5DU", settings, m)
 
+    if entrada.precos is not None and entrada.precos_anterior is not None:
+        agora_p = {p.codigo for p in entrada.precos.titulos}
+        antes_p = {p.codigo: p for p in entrada.precos_anterior.titulos}
+        m.novos += [p.codigo for p in entrada.precos.titulos if p.codigo not in antes_p]
+        m.sairam += [
+            ItemSaiu(codigo=c, tipo=p.tipo, emissor=p.devedor or p.securitizadora)
+            for c, p in antes_p.items() if c not in agora_p
+        ]
+        _comparar_debentures(entrada.precos, entrada.precos_anterior, "ANTERIOR", settings, m)
+
     meses = sorted({c.data_referencia for c in entrada.cvm}, reverse=True)
     if len(meses) >= 2:
         agora_c = {c.codigo: c for c in certificados_vigentes(entrada.cvm, hoje, meses[0])}
@@ -265,6 +318,10 @@ def calcular_mudancas(entrada: EntradaRadar, settings: Settings, hoje: date) -> 
             if c.situacao == "EM_ATRASO" and k in antes_c and antes_c[k].situacao == "ADIMPLENTE"
         ]
 
+    m.novos = list(dict.fromkeys(m.novos))
+    vistos: set[str] = set()
+    m.sairam = [x for x in m.sairam if not (x.codigo in vistos or vistos.add(x.codigo))]
+
     desde = hoje - timedelta(days=settings.radar_dias_ofertas)
     m.ofertas_recentes = sorted(
         (o for o in entrada.ofertas if o.data_registro >= desde), key=lambda o: o.data_registro, reverse=True
@@ -278,8 +335,12 @@ def _vencimentos(entrada: EntradaRadar) -> dict[str, date | None]:
     for arq in (entrada.anbima_5du, entrada.anbima_anterior, entrada.anbima):
         if arq is not None:
             venc.update({d.codigo: d.vencimento for d in arq.titulos})
+    for arq in (entrada.precos_anterior, entrada.precos):
+        if arq is not None:
+            venc.update({p.codigo: p.vencimento for p in arq.titulos})
     for c in sorted(entrada.cvm, key=lambda c: c.data_referencia):
-        venc[c.codigo] = c.vencimento
+        if c.vencimento is not None or c.codigo not in venc:
+            venc[c.codigo] = c.vencimento
     return venc
 
 
@@ -316,7 +377,7 @@ def montar_radar(
     return RadarView(
         data_anbima=entrada.anbima.data if entrada.anbima else None,
         data_cvm=max((c.data_referencia for c in entrada.cvm), default=None),
-        data_precos=None,
+        data_precos=entrada.precos.data if entrada.precos else None,
         prazo_maximo_anos=settings.radar_prazo_maximo_anos,
         vence_ate=limite,
         titulos=titulos,

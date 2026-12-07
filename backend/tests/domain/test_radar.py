@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from app.data.anbima_data_precos import parse_precos
 from app.data.anbima_debentures import decode, parse_debentures
 from app.data.cvm import parse_informe, parse_ofertas
 from app.data.snd import parse_incentivadas
@@ -37,7 +38,10 @@ REF = ReferenciaMercado(
 )
 
 
-def entrada(incentivadas=True) -> EntradaRadar:
+PRECOS = parse_precos((FIX / "precos_cri_cra.csv").read_bytes())
+
+
+def entrada(incentivadas=True, precos=False) -> EntradaRadar:
     cvm = parse_informe((FIX / "inf_mensal_cra_2026.zip").read_bytes(), "CRA") + parse_informe(
         (FIX / "inf_mensal_cri_2026.zip").read_bytes(), "CRI"
     )
@@ -48,6 +52,8 @@ def entrada(incentivadas=True) -> EntradaRadar:
         incentivadas=parse_incentivadas((FIX / "snd.txt").read_bytes().decode("latin-1")) if incentivadas else None,
         cvm=cvm,
         ofertas=parse_ofertas((FIX / "oferta_distribuicao.zip").read_bytes()),
+        precos=PRECOS[1] if precos else None,
+        precos_anterior=PRECOS[0] if precos else None,
     )
 
 
@@ -144,3 +150,36 @@ def test_settings_validacao():
         Settings(radar_prazo_maximo_anos=0)
     s = Settings()
     assert s.radar_prazo_maximo_anos == 10 and s.radar_dias_cvm_antigo == 75
+
+
+def test_precos_cri_cra():
+    t = _por(_montar(precos=True))
+    s = t["21H1078699"]
+    assert s.taxa_origem == "INDICATIVA" and s.taxa == D("0.113503") and s.com_preco
+    assert "SEM_PRECO" not in s.alertas and s.data_taxa == date(2026, 12, 4)
+    assert s.publico == "GERAL" and s.emissor == "SENDAS DISTRIBUIDORA S.A."
+    assert {"SEM_PRECO", "PRECO_ABAIXO_PAR"} <= set(t["CRA019003V2"].alertas)
+    assert t["CRA019003V2"].pct_par == D("0.5415") and "EM_ATRASO" in t["CRA019003V2"].alertas
+    so_arquivo = t["CRA024009Q2"]
+    assert so_arquivo.tipo == "CRA" and so_arquivo.ir == "ISENTO" and so_arquivo.publico is None
+    assert "PRECO_ABAIXO_PAR" in so_arquivo.alertas and so_arquivo.com_preco
+    assert "TAXA_INCERTA" in t["22K0934880"].alertas
+    assert t["CRA0230073N"].emissor == "J. MACÉDO S.A."
+    assert t["25H0243071"].emissor == "OPEA SECURITIZADORA S/A"
+    k = t["CRA021003KP"]
+    assert k.taxa_origem == "EMISSAO" and "SEM_PRECO" in k.alertas
+    assert "26H2945764" not in t or t["26H2945764"].vencimento is None
+    assert "DADO_ANTIGO" not in s.alertas
+    assert "DADO_ANTIGO" in _por(_montar(hoje=date(2026, 12, 14), precos=True))["21H1078699"].alertas
+
+
+def test_precos_mudancas():
+    from app.domain.radar import calcular_mudancas
+
+    m = calcular_mudancas(entrada(precos=True), Settings(), HOJE)
+    assert "CRA02300MOP" in {x.codigo for x in m.sairam}
+    assert not {"24D3313888", "25B0013406"} & set(m.novos)
+    e = entrada(precos=True).model_copy(update={"precos_anterior": None})
+    m = calcular_mudancas(e, Settings(), HOJE)
+    assert not {p.codigo for p in PRECOS[1].titulos} & set(m.novos)
+    assert not {x.codigo for x in m.sairam} & {p.codigo for p in PRECOS[0].titulos}
