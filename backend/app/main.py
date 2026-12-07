@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from app.api import format_errors, imports, market, products, radar, settings, simulate
+from app.api import fgc, format_errors, imports, market, products, radar, settings, simulate
 from app.data.bruto import BrutoApi
 from app.data.market import MarketFetchers
 from app.deps import build_container
@@ -53,7 +53,7 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    for module in (simulate, products, settings, market, imports, radar):
+    for module in (simulate, products, settings, market, imports, radar, fgc):
         app.include_router(module.router, prefix="/api")
 
     static_root = app.state.container.static_dir
