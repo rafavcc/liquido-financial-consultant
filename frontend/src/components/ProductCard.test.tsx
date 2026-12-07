@@ -145,3 +145,21 @@ test("fundo indisponível (sem prazo de saída calculado) ainda mostra o D+N", (
   render(<ProductCard result={fundo} />);
   expect(screen.getByText("D+30")).toBeInTheDocument();
 });
+
+test("debênture tributada mostra Tributada e Sem FGC; isenta mostra Isento de IR", () => {
+  const deb = (isento_ir: boolean, publico: "QUALIFICADO" | null = null) => ({
+    ...fixtureResult,
+    product: { ...fixtureResult.product, tipo: "DEBENTURE" as const, cobertura: "NENHUMA" as const, isento_ir, publico },
+  });
+  const { unmount } = render(<ProductCard result={deb(false)} />);
+  expect(screen.getByText("Tributada")).toBeInTheDocument();
+  expect(screen.getByText("Sem FGC")).toBeInTheDocument();
+  expect(screen.queryByText("Isento de IR")).toBeNull();
+  unmount();
+  render(<ProductCard result={deb(true, "QUALIFICADO")} />);
+  expect(screen.getByText("Isento de IR")).toBeInTheDocument();
+  expect(screen.queryByText("Tributada")).toBeNull();
+  expect(screen.getByText("Qualificado")).toHaveAttribute(
+    "title", "Só para investidor qualificado: a plataforma pode pedir o termo de declaração",
+  );
+});

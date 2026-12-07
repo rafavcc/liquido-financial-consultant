@@ -20,7 +20,7 @@ export type TipoGrupo = "CDB" | "LCI_LCA" | "CRI_CRA" | "TESOURO" | "FUNDOS";
 export const TIPO_GRUPOS: { id: TipoGrupo; label: string }[] = [
   { id: "CDB", label: "CDB" },
   { id: "LCI_LCA", label: "LCI/LCA/LCD" },
-  { id: "CRI_CRA", label: "CRI/CRA" },
+  { id: "CRI_CRA", label: "CRI/CRA/Debêntures" },
   { id: "TESOURO", label: "Tesouro" },
   { id: "FUNDOS", label: "Fundos" },
 ];
@@ -28,7 +28,7 @@ export const TIPO_GRUPOS: { id: TipoGrupo; label: string }[] = [
 export function tipoGrupo(t: ProductType): TipoGrupo {
   if (t === "CDB") return "CDB";
   if (t === "LCI" || t === "LCA" || t === "LCD") return "LCI_LCA";
-  if (t === "CRI" || t === "CRA") return "CRI_CRA";
+  if (t === "CRI" || t === "CRA" || t === "DEBENTURE") return "CRI_CRA";
   if (t === "FUNDO_RF") return "FUNDOS";
   return "TESOURO";
 }
@@ -42,13 +42,17 @@ const TIPO_LABEL: Partial<Record<ProductType, string>> = {
   TESOURO_RENDA_MAIS: "Tesouro Renda+",
   TESOURO_EDUCA_MAIS: "Tesouro Educa+",
   FUNDO_RF: "Fundo",
+  DEBENTURE: "Debênture",
 };
 
 export const tipoLabel = (t: ProductType): string => TIPO_LABEL[t] ?? t;
 
 /** Isenção de IR: lista vem de /settings (ir_exempt_types); esta é só o fallback enquanto carrega. */
 export const ISENTOS_PADRAO: ProductType[] = ["LCI", "LCA", "LCD", "CRI", "CRA"];
-export const isIsento = (t: ProductType, isentos: ProductType[] = ISENTOS_PADRAO): boolean => isentos.includes(t);
+export const isIsento = (
+  p: Pick<ProductData, "tipo" | "isento_ir">,
+  isentos: ProductType[] = ISENTOS_PADRAO,
+): boolean => p.isento_ir ?? isentos.includes(p.tipo);
 
 /** Prazo de resgate "D+N", só para fundos. */
 export const resgateLabel = (p: ProductData): string | null =>

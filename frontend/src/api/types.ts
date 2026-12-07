@@ -2,7 +2,7 @@
 export type Decimal = string;
 
 export type ProductType =
-  | "CDB" | "LCI" | "LCA" | "LCD" | "CRI" | "CRA"
+  | "CDB" | "LCI" | "LCA" | "LCD" | "CRI" | "CRA" | "DEBENTURE"
   | "TESOURO_SELIC" | "TESOURO_PREFIXADO" | "TESOURO_PREFIXADO_JUROS"
   | "TESOURO_IPCA" | "TESOURO_IPCA_JUROS" | "TESOURO_RENDA_MAIS" | "TESOURO_EDUCA_MAIS"
   | "FUNDO_RF";
@@ -41,6 +41,9 @@ export interface ProductData {
   print_id: string | null;
   juros_periodicos: "MENSAL" | "TRIMESTRAL" | "SEMESTRAL" | "ANUAL" | null;
   amortizacao: { periodicidade: string; inicio: string | null } | null;
+  /** Só debênture: incentivada (Lei 12.431) é isenta; nos outros tipos vem de ir_exempt_types. */
+  isento_ir: boolean | null;
+  publico: "QUALIFICADO" | "PROFISSIONAL" | null;
 }
 
 export interface ProductView extends ProductData {

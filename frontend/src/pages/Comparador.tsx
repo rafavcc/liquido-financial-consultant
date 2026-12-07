@@ -49,7 +49,7 @@ function applyFilters(list: SimulationResult[], f: FilterState, isentos: Product
     if (f.tipos.length > 0 && !f.tipos.includes(tipoGrupo(p.tipo))) return false;
     if (f.plataforma && p.plataforma !== f.plataforma) return false;
     if (f.soFgc && p.cobertura !== "FGC") return false;
-    if (f.soIsentos && !isIsento(p.tipo, isentos)) return false;
+    if (f.soIsentos && !isIsento(p, isentos)) return false;
     return true;
   });
 }

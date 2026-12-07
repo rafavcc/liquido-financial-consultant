@@ -129,7 +129,7 @@ export function ProductDetail({ result: r, mercado, isentoTypes, open, onOpenCha
                 {p.data_vencimento && ` · Vence ${formatDate(p.data_vencimento)}`}
               </Dialog.Description>
               <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-medium">
-                {isIsento(p.tipo, isentoTypes) && <span className="rounded-md bg-pos-bg px-1.5 py-0.5 text-pos">Isento de IR</span>}
+                {isIsento(p, isentoTypes) && <span className="rounded-md bg-pos-bg px-1.5 py-0.5 text-pos">Isento de IR</span>}
                 {p.cobertura === "FGC" && <span className="rounded-md bg-subtle px-1.5 py-0.5 text-muted">FGC</span>}
               </div>
             </div>

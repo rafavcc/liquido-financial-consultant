@@ -41,3 +41,14 @@ test("prazoSaidaLabel sem data_vencimento retorna null", () => {
   expect(prazoSaidaLabel(res({ liquidez: "NO_VENCIMENTO", data_vencimento: null }), "2026-11-19")).toBeNull();
   expect(prazoSaidaLabel(res({ tipo: "TESOURO_IPCA", data_vencimento: null }), "2026-11-19")).toBeNull();
 });
+
+test("debênture: isenção pelo produto, grupo CRI/CRA/Debêntures", async () => {
+  const { isIsento, tipoLabel } = await import("./labels");
+  const deb = { ...fixtureResult.product, tipo: "DEBENTURE" as const };
+  expect(isIsento({ ...deb, isento_ir: true })).toBe(true);
+  expect(isIsento({ ...deb, isento_ir: false })).toBe(false);
+  expect(isIsento({ ...fixtureResult.product, tipo: "CRA" as const, isento_ir: null })).toBe(true);
+  expect(tipoGrupo("DEBENTURE")).toBe("CRI_CRA");
+  expect(TIPO_GRUPOS.find((g) => g.id === "CRI_CRA")?.label).toBe("CRI/CRA/Debêntures");
+  expect(tipoLabel("DEBENTURE")).toBe("Debênture");
+});
