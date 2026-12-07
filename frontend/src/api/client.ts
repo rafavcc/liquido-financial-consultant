@@ -1,4 +1,4 @@
-import type { Horizonte, ImportBatchView, ImportCreated, ImportFailureView, ImportItemView, ImportStatus, MarketSummary, ProductData, ProductView, Settings, SimulationResponse } from "./types";
+import type { Horizonte, ImportBatchView, ImportCreated, ImportFailureView, ImportItemView, ImportStatus, MarketSummary, ProductData, ProductView, RadarView, Settings, SimulationResponse, TituloDetalhe } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, public messages: string[]) {
@@ -54,6 +54,9 @@ export const api = {
     ),
   market: () => request<MarketSummary>("GET", "/market"),
   refreshMarket: () => request<MarketSummary>("POST", "/market/refresh"),
+  radar: () => request<RadarView>("GET", "/radar"),
+  radarTitulo: (codigo: string) => request<TituloDetalhe>("GET", `/radar/titulos/${encodeURIComponent(codigo)}`),
+  atualizarRadar: () => request<RadarView>("POST", "/radar/atualizar"),
   products: {
     list: () => request<ProductView[]>("GET", "/products"),
     tesouro: () => request<ProductData[]>("GET", "/products/tesouro"),

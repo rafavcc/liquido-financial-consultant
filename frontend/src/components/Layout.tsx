@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { useTheme, type Tema } from "../lib/theme";
-import { IconBox, IconCompare, IconGear, IconImport, IconMonitor, IconMoon, IconSun, IconTrend } from "./Icons";
+import { IconBox, IconCompare, IconGear, IconImport, IconMonitor, IconMoon, IconRadar, IconSun, IconTrend } from "./Icons";
 
 const NAV = [
   { to: "/", label: "Comparador", icon: <IconCompare />, end: true },
@@ -9,6 +9,7 @@ const NAV = [
   { to: "/importar", label: "Importar", icon: <IconImport />, end: false },
   { to: "/configuracoes", label: "Configurações", icon: <IconGear />, end: false },
   { to: "/mercado", label: "Mercado", icon: <IconTrend />, end: false },
+  { to: "/radar", label: "Radar", icon: <IconRadar />, end: false },
 ];
 
 const TEMAS: { id: Tema; label: string; icon: ReactNode }[] = [
@@ -78,7 +79,7 @@ export function Layout({ children }: { children: ReactNode }) {
         aria-label="Principal"
         className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
       >
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-6">
           {NAV.map((n) => (
             <li key={n.to}>
               <NavLink

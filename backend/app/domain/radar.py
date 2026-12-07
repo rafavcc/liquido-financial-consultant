@@ -208,6 +208,7 @@ class RadarView(BaseModel):
     data_anbima: date | None
     data_cvm: date | None
     data_precos: date | None
+    prazo_maximo_anos: int
     vence_ate: date  # limite de vencimento aplicado (Settings.radar_prazo_maximo_anos)
     titulos: list[TituloRadar]
     mudancas: Mudancas
@@ -316,6 +317,7 @@ def montar_radar(
         data_anbima=entrada.anbima.data if entrada.anbima else None,
         data_cvm=max((c.data_referencia for c in entrada.cvm), default=None),
         data_precos=None,
+        prazo_maximo_anos=settings.radar_prazo_maximo_anos,
         vence_ate=limite,
         titulos=titulos,
         mudancas=m,

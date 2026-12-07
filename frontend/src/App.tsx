@@ -6,6 +6,7 @@ import { Configuracoes } from "./pages/Configuracoes";
 import { Importar } from "./pages/Importar";
 import { Produtos } from "./pages/Produtos";
 
+const Radar = lazy(() => import("./pages/Radar").then((m) => ({ default: m.Radar })));
 const Mercado = lazy(() => import("./pages/Mercado").then((m) => ({ default: m.Mercado })));
 
 const Soon = ({ title }: { title: string }) => (
@@ -25,6 +26,7 @@ export default function App() {
           <Route path="/importar" element={<Importar />} />
           <Route path="/configuracoes" element={<Configuracoes />} />
           <Route path="/mercado" element={<Mercado />} />
+          <Route path="/radar" element={<Radar />} />
           <Route path="*" element={<Soon title="Página não encontrada" />} />
         </Routes>
       </Suspense>

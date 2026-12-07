@@ -107,7 +107,7 @@ def test_ofertas_recentes():
 
 def test_prazo_maximo():
     v = _radar(entrada())
-    assert v.vence_ate == date(2036, 12, 4)
+    assert v.vence_ate == date(2036, 12, 4) and v.prazo_maximo_anos == 10
     t = _por(v)
     assert not {"BHIAA0", "LIGHD3", "CVRDA6"} & set(t)
     assert {"NTEN11", "21I0277499"} <= set(t)

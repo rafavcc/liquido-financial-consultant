@@ -183,3 +183,93 @@ export interface ImportFailureView {
   parcial: { raw?: Record<string, unknown>; interpretado?: Partial<ProductData> };
   status: string;
 }
+
+// ---------- Radar de crédito privado ----------
+export type TipoTitulo = "DEB" | "CRA" | "CRI";
+export type IndexadorRadar = "IPCA" | "DI_SPREAD" | "DI_PCT" | "PRE" | "IGPM" | "OUTRO";
+export type PublicoRadar = "GERAL" | "QUALIFICADO" | "PROFISSIONAL";
+export type AlertaRadar =
+  | "EM_ATRASO" | "SO_QUALIFICADOS" | "SO_PROFISSIONAIS" | "SUBORDINADA" | "MEZANINO" | "PRECO_ABAIXO_PAR"
+  | "CLAUSULA_EM_EXERCICIO" | "POUCO_NEGOCIADO" | "TAXA_INCERTA" | "SEM_PRECO" | "DADO_ANTIGO" | "TAXA_NAO_INTERPRETADA";
+export type RotuloRadar = "RESGATE_ANTECIPADO";
+
+export interface TituloRadar {
+  codigo: string;
+  tipo: TipoTitulo;
+  emissor: string;
+  vencimento: string | null;
+  taxa_texto: string;
+  indexador: IndexadorRadar;
+  taxa: string | null;
+  taxa_origem: "INDICATIVA" | "EMISSAO" | null;
+  data_taxa: string | null;
+  premio: string | null;
+  pct_par: string | null;
+  ir: "ISENTO" | "TRIBUTADO" | "VERIFICAR";
+  alertas: AlertaRadar[];
+  rotulos: RotuloRadar[];
+  mudanca: "NOVO" | "SUBIU" | "CAIU" | null;
+  publico: PublicoRadar | null;
+  em_atraso: boolean;
+  com_preco: boolean;
+}
+
+export interface MudancaRadar {
+  codigo: string;
+  janela: "ANTERIOR" | "5DU";
+  de: string;
+  para: string;
+}
+
+export interface OfertaCvm {
+  processo: string;
+  tipo: TipoTitulo;
+  emissor: string;
+  data_registro: string;
+  status: string;
+  publico: PublicoRadar | null;
+  valor_total: string | null;
+  incentivada: boolean | null;
+  devedores: string;
+}
+
+export interface Mudancas {
+  novos: string[];
+  sairam: { codigo: string; tipo: TipoTitulo; emissor: string }[];
+  taxa_mudou: MudancaRadar[];
+  preco_caiu: MudancaRadar[];
+  entraram_em_atraso: string[];
+  ofertas_recentes: OfertaCvm[];
+}
+
+export interface StatusFonte {
+  fonte: string;
+  ok_em: string | null;
+  erro: string | null;
+  falhou_em: string | null;
+  sha256: string | null;
+}
+
+export interface RadarView {
+  data_anbima: string | null;
+  data_cvm: string | null;
+  data_precos: string | null;
+  prazo_maximo_anos: number;
+  vence_ate: string;
+  titulos: TituloRadar[];
+  mudancas: Mudancas;
+  fontes: StatusFonte[];
+}
+
+export interface PontoHistorico {
+  data: string;
+  taxa: string | null;
+  pct_par: string | null;
+}
+
+export interface TituloDetalhe {
+  titulo: TituloRadar;
+  anbima: Record<string, unknown> | null;
+  cvm: Record<string, unknown> | null;
+  historico: PontoHistorico[];
+}
