@@ -105,16 +105,16 @@ class RadarService:
         if not self._refresh_lock.acquire(blocking=False):
             with self._refresh_lock:  # outra atualização em curso: espera ela e devolve o status
                 pass
-            return self._status()
+            return self.status()
         try:
             self._refresh_anbima(hoje)
             for fonte in FONTES_DIARIAS:
                 self._refresh_fonte(fonte, hoje, force)
         finally:
             self._refresh_lock.release()
-        return self._status()
+        return self.status()
 
-    def _status(self) -> list[StatusFonte]:
+    def status(self) -> list[StatusFonte]:
         with self._lock:
             return self._repo.list_status()
 

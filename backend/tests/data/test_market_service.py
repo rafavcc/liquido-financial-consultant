@@ -182,3 +182,14 @@ def test_selic_meta_date_is_exposed(env):
     svc, _, _ = env
     snap = svc.get_snapshot(6)
     assert snap.selic_meta_data is not None and snap.selic_meta_data <= date(2026, 11, 19)
+
+
+def test_cached_snapshot_nao_busca(env):
+    svc, f, _ = env
+    vazio = svc.cached_snapshot()
+    assert f.calls == {"bcb": 0, "focus": 0, "tesouro": 0}
+    assert vazio.tesouro == [] and vazio.selic_meta is None
+    svc.get_snapshot(ttl_hours=6)
+    cheio = svc.cached_snapshot()
+    assert f.calls == {"bcb": 1, "focus": 1, "tesouro": 1}
+    assert cheio.selic_meta == D("0.1375") and cheio.tesouro

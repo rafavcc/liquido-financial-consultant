@@ -5,12 +5,13 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from app.api import format_errors, imports, market, products, settings, simulate
+from app.api import format_errors, imports, market, products, radar, settings, simulate
 from app.data.market import MarketFetchers
 from app.deps import build_container
 from app.imports.worker import ImportWorker
@@ -40,6 +41,7 @@ def create_app(
 
     app = FastAPI(title="Liquido", lifespan=lifespan)
     app.state.container = container
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -49,7 +51,7 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    for module in (simulate, products, settings, market, imports):
+    for module in (simulate, products, settings, market, imports, radar):
         app.include_router(module.router, prefix="/api")
 
     static_root = app.state.container.static_dir

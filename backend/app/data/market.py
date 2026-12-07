@@ -199,6 +199,23 @@ class MarketService:
             return self._fetchers.fetch_focus()
         return self._fetchers.fetch_tesouro()
 
+    def cached_snapshot(self) -> MarketSnapshot:
+        """O que já está no cache, sem buscar nada (o Radar abre sem esperar a rede)."""
+        fields: dict = {}
+        fetched_at: dict[str, datetime] = {}
+        errors: dict[str, str] = {}
+        for source in SOURCES:
+            entry = self._cache.load(source)
+            if entry is None:
+                continue
+            if entry.payload is not None:
+                fields.update(entry.payload)
+                if entry.fetched_at is not None:
+                    fetched_at[source] = entry.fetched_at
+            if entry.error:
+                errors[source] = entry.error
+        return MarketSnapshot(**fields, fetched_at=fetched_at, errors=errors)
+
     def get_snapshot(self, ttl_hours: int, force: bool = False) -> MarketSnapshot:
         now = self._now()
         fields: dict = {}

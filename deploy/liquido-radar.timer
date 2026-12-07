@@ -1,0 +1,9 @@
+[Unit]
+Description=Liquido - atualiza o Radar às 8h e às 23h
+
+[Timer]
+OnCalendar=*-*-* 08,23:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

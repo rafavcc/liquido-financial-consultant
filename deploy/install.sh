@@ -61,12 +61,20 @@ fi
 
 info "Instalando o serviço systemd (pede sudo)"
 TMP_UNIT="$(mktemp)"
-trap 'rm -f "$TMP_UNIT"' EXIT
+trap 'rm -f "$TMP_UNIT" "$TMP_UNIT.radar"' EXIT
 sed -e "s|{APP_DIR}|$APP_DIR|g" -e "s|{USER}|$APP_USER|g" -e "s|{PORT}|$PORT|g" -e "s|{HOST}|$HOST|g" "$APP_DIR/deploy/liquido.service" > "$TMP_UNIT"
 sudo install -m 644 "$TMP_UNIT" "$UNIT_DST"
+for UNIDADE in liquido-radar.service liquido-radar.timer; do
+  sed -e "s|{APP_DIR}|$APP_DIR|g" -e "s|{USER}|$APP_USER|g" -e "s|{PORT}|$PORT|g" -e "s|{HOST}|$HOST|g" \
+    "$APP_DIR/deploy/$UNIDADE" > "$TMP_UNIT.radar"
+  sudo install -m 644 "$TMP_UNIT.radar" "/etc/systemd/system/$UNIDADE"
+done
+rm -f "$TMP_UNIT.radar"
 sudo systemctl daemon-reload
 sudo systemctl enable --now liquido
 sudo systemctl restart liquido
+# Radar: baixa ANBIMA, SND e CVM às 8h e às 23h (Persistent: roda ao ligar se perdeu o horário)
+sudo systemctl enable --now liquido-radar.timer
 
 info "Aguardando o serviço responder"
 ok=0

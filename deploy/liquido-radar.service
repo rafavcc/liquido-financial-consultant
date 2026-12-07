@@ -1,0 +1,9 @@
+[Unit]
+Description=Liquido - atualiza o Radar de crédito privado (ANBIMA, SND, CVM)
+After=network-online.target liquido.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User={USER}
+ExecStart=/usr/bin/curl -fsS --max-time 900 -o /dev/null -X POST http://{HOST}:{PORT}/api/radar/atualizar
