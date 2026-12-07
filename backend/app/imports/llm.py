@@ -1,4 +1,7 @@
-"""Cliente de visão: contrato (spec §7.3) e implementações HTTP e falsa."""
+"""Cliente de visão: contrato (spec §7.3) e implementações HTTP e falsa.
+
+Strata preferido, Unsloth reserva: spec 2026-12-07-strata-design.md.
+"""
 
 from __future__ import annotations
 
@@ -63,6 +66,10 @@ class LlmClient(Protocol):
         """(alcançável, multi-model) sem esperar; None se uma leitura está em andamento."""
         ...
 
+    def model_name(self) -> str | None:
+        """Modelo (e servidor) da última escolha, para mostrar ao usuário."""
+        ...
+
 
 @dataclass
 class LlmConfig:
@@ -70,6 +77,20 @@ class LlmConfig:
     model: str
     api_key: str | None
     timeout_s: float
+    strata: bool = False  # Strata: modelo é o carregado lá; corpo sem schema (spec 2026-12-07 §5)
+
+    @classmethod
+    def strata_from_env(cls) -> LlmConfig | None:
+        base_url = os.environ.get("STRATA_BASE_URL", "").strip()
+        if not base_url:
+            return None
+        return cls(
+            base_url.rstrip("/"),
+            "",
+            os.environ.get("STRATA_API_KEY") or None,
+            float(os.environ.get("LLM_TIMEOUT_S") or 300),
+            strata=True,
+        )
 
     @classmethod
     def from_env(cls) -> LlmConfig | None:
@@ -96,12 +117,50 @@ def _clean(text: str) -> str:
 
 
 class OpenAICompatClient:
-    def __init__(self, config: LlmConfig, http: httpx.Client) -> None:
+    def __init__(self, config: LlmConfig, http: httpx.Client, lock: threading.RLock | None = None) -> None:
         self._cfg, self._http = config, http
-        self._use_schema = True
+        # Strata: json_schema trava o servidor (spec 2026-12-07 §2)
+        self._use_schema = not config.strata
         self._system = PROMPT_FILE.read_text(encoding="utf-8")
-        # uma chamada ao Studio de cada vez (CLAUDE.md regra 9); reentrante: extract consulta o multi-model
-        self._calls = threading.RLock()
+        # uma chamada de cada vez (CLAUDE.md regra 9), compartilhada entre Strata e Unsloth;
+        # reentrante: extract consulta o multi-model
+        self._calls = lock or threading.RLock()
+
+    @property
+    def lock(self) -> threading.RLock:
+        return self._calls
+
+    def model_name(self) -> str | None:
+        if self._cfg.strata:
+            return f"strata:{self._cfg.model}" if self._cfg.model else "strata"
+        return self._cfg.model
+
+    def probe(self) -> tuple[str, str | None]:
+        """Sonda o Strata (só leitura): ("loaded", id) | ("free", None) | ("busy", motivo) | ("rejected", msg).
+
+        "free" = o processo não está ouvindo ou não tem modelo: a VRAM está livre para o Unsloth.
+        "busy" = respondeu mal ou devagar: pode ter o modelo na placa; nunca cair para o Unsloth.
+        """
+        with self._calls:
+            try:
+                resp = self._http.get(f"{self._cfg.base_url}/models", headers=self._headers(), timeout=3)
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                return "free", None
+            except httpx.HTTPError as exc:
+                return "busy", str(exc) or exc.__class__.__name__
+            if resp.status_code in (401, 403):
+                return "rejected", f"Strata recusou a chave (HTTP {resp.status_code})"
+            if not resp.is_success:
+                return "busy", f"HTTP {resp.status_code}"
+            try:
+                data = resp.json()["data"]
+                loaded = [m["id"] for m in data if (m.get("status") or {}).get("value") == "loaded"]
+            except (ValueError, KeyError, TypeError) as exc:
+                return "busy", f"lista de modelos ilegível: {exc}"
+            if not loaded:
+                return "free", None
+            self._cfg.model = loaded[0]
+            return "loaded", loaded[0]
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._cfg.api_key}"} if self._cfg.api_key else {}
@@ -116,12 +175,11 @@ class OpenAICompatClient:
             raise LlmUnavailable(str(exc) or exc.__class__.__name__) from exc
 
     def _body(self, messages: list[dict]) -> dict:
-        body: dict = {
-            "model": self._cfg.model,
-            "temperature": 0,
-            "messages": messages,
-            "chat_template_kwargs": {"enable_thinking": False},
-        }
+        body: dict = {"model": self._cfg.model, "temperature": 0, "messages": messages}
+        if self._cfg.strata:
+            body["reasoning_effort"] = "none"  # template do Inkling; enable_thinking não tem efeito
+        else:
+            body["chat_template_kwargs"] = {"enable_thinking": False}
         if self._use_schema:
             body["response_format"] = {
                 "type": "json_schema",
@@ -202,6 +260,8 @@ class OpenAICompatClient:
             return self._multi_model_enabled()
 
     def _multi_model_enabled(self) -> bool | None:
+        if self._cfg.strata:  # rota do Unsloth Studio; o Strata não tem
+            return None
         root = self._cfg.base_url.removesuffix("/v1")
         try:
             resp = self._http.get(f"{root}/api/settings/multi-model", headers=self._headers(), timeout=3)
@@ -212,6 +272,74 @@ class OpenAICompatClient:
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
             return None
         return bool(enabled) or mode != "off"
+
+
+class FallbackLlmClient:
+    """Strata se tiver modelo carregado; Unsloth só se o Strata não ocupa a placa (spec 2026-12-07 §3)."""
+
+    def __init__(self, strata: OpenAICompatClient, unsloth: OpenAICompatClient | None) -> None:
+        self._strata, self._unsloth = strata, unsloth
+        self._calls = strata.lock
+        self._chosen: OpenAICompatClient | None = strata
+
+    def _choose(self) -> OpenAICompatClient:
+        state, detail = self._strata.probe()
+        if state == "loaded":
+            self._chosen = self._strata
+            return self._strata
+        if state == "rejected":
+            self._chosen = self._strata
+            raise LlmRejected(detail or "Strata recusou a chamada")
+        if state == "busy":
+            self._chosen = self._strata
+            raise LlmUnavailable(f"Strata não respondeu direito ({detail}); Unsloth não é chamado")
+        if self._unsloth is None:
+            self._chosen = self._strata
+            raise LlmUnavailable("Strata fora do ar ou sem modelo carregado")
+        self._chosen = self._unsloth
+        return self._unsloth
+
+    def extract(self, image: bytes, mime: str) -> RawExtraction:
+        with self._calls:
+            return self._choose().extract(image, mime)
+
+    def ping(self) -> bool:
+        with self._calls:
+            return self._check()[0]
+
+    def multi_model_enabled(self) -> bool | None:
+        with self._calls:
+            return self._check()[1]
+
+    def status(self) -> tuple[bool, bool | None] | None:
+        if not self._calls.acquire(blocking=False):
+            return None
+        try:
+            return self._check()
+        finally:
+            self._calls.release()
+
+    def _check(self) -> tuple[bool, bool | None]:
+        """(alcançável, multi-model) do servidor que seria escolhido; Strata lento conta como alcançável."""
+        state, _ = self._strata.probe()
+        if state != "free" or self._unsloth is None:
+            self._chosen = self._strata
+            return state in ("loaded", "busy"), None
+        self._chosen = self._unsloth
+        return self._unsloth.ping(), self._unsloth.multi_model_enabled()
+
+    def model_name(self) -> str | None:
+        return self._chosen.model_name() if self._chosen else None
+
+
+def client_from_env(http: httpx.Client) -> LlmClient | None:
+    """Strata (STRATA_BASE_URL) preferido; Unsloth (LLM_BASE_URL + CASA_LLM_MODEL) reserva ou único."""
+    lock = threading.RLock()
+    strata_cfg, unsloth_cfg = LlmConfig.strata_from_env(), LlmConfig.from_env()
+    unsloth = OpenAICompatClient(unsloth_cfg, http, lock) if unsloth_cfg else None
+    if strata_cfg is None:
+        return unsloth
+    return FallbackLlmClient(OpenAICompatClient(strata_cfg, http, lock), unsloth)
 
 
 class FakeLlmClient:
@@ -234,3 +362,6 @@ class FakeLlmClient:
 
     def status(self) -> tuple[bool, bool | None] | None:
         return self.ping(), self.multi_model_enabled()
+
+    def model_name(self) -> str | None:
+        return "fixtures"

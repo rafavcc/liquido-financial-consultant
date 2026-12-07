@@ -57,6 +57,7 @@ def test_main_aborts_whole_run_on_multi_model(tmp_path, monkeypatch, capsys):
 
     for n in ("a.png", "b.png"):
         (tmp_path / n).write_bytes(b"\x89PNG\r\n\x1a\n" + n.encode())
+    monkeypatch.delenv("STRATA_BASE_URL", raising=False)
     monkeypatch.setenv("LLM_BASE_URL", "http://llm/v1")
     monkeypatch.setenv("CASA_LLM_MODEL", "unsloth/Qwen3.5-9B-GGUF")
     seen = []

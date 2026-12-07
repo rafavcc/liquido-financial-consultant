@@ -22,7 +22,7 @@ import httpx
 
 from app.domain.settings import Settings
 from app.imports.interpret import Created, interpret_offer, resolve_platform
-from app.imports.llm import LlmConfig, LlmMultiModel, OpenAICompatClient
+from app.imports.llm import LlmMultiModel, client_from_env
 from app.imports.schema import RawExtraction
 from app.imports.service import detect_mime
 
@@ -124,11 +124,10 @@ def main(argv: list[str]) -> int:
         print(f"{n} print(s) na fila de importação: o worker vai chamar o Studio. Espere terminar ou pare o "
               "worker (sudo systemctl stop liquido) antes de avaliar.")
         return 1
-    cfg = LlmConfig.from_env()
-    if cfg is None:
-        print("Defina LLM_BASE_URL e CASA_LLM_MODEL para avaliar.")
+    client = client_from_env(httpx.Client())  # Strata preferido, Unsloth reserva
+    if client is None:
+        print("Defina STRATA_BASE_URL ou LLM_BASE_URL e CASA_LLM_MODEL para avaliar.")
         return 1
-    client = OpenAICompatClient(cfg, httpx.Client())
     out_dir = BACKEND_DIR / "calibration" / "respostas"
     out_dir.mkdir(parents=True, exist_ok=True)
     settings, today = Settings(), date.today()
@@ -149,7 +148,7 @@ def main(argv: list[str]) -> int:
             continue
         (out_dir / f"{img.stem}.json").write_text(raw.model_dump_json(indent=2), encoding="utf-8")
         created = interpreted(raw, settings, today)
-        print(f"   {len(raw.ofertas)} ofertas lidas, {len(created)} interpretadas")
+        print(f"   {len(raw.ofertas)} ofertas lidas, {len(created)} interpretadas ({client.model_name()})")
         exp_file = img.with_name(f"{img.stem}.esperado.json")
         if not exp_file.is_file():
             continue
