@@ -286,3 +286,14 @@ def test_debenture_qualificado():
 
 def test_outro_continua_ignorado():
     assert isinstance(interpret_offer(raw_deb(tipo="OUTRO"), "BTG", Settings(), T), Ignored)
+
+
+def test_selo_nao_isento_e_tributada():
+    from app.imports.interpret import selo_isento
+
+    assert selo_isento(["Não isento"]) is False
+    assert selo_isento(["Sofisticado", "NÃO ISENTO DE IR"]) is False
+    assert selo_isento(["Isento IR"]) is True
+    assert selo_isento(["Sofisticado"]) is None
+    r = interpret_offer(raw_deb(selos=["Não isento de IR"]), "BTG", Settings(), T)
+    assert r.data.isento_ir is False

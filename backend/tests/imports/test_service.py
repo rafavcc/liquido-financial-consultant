@@ -1,6 +1,7 @@
 import json
 import threading
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal as D
 from pathlib import Path
 
 import pytest
@@ -625,3 +626,33 @@ def test_indexador_divergente_deixa_indexador_e_taxa_vazios(tmp_path, monkeypatc
     (fail,) = env.repo.list_failures("ABERTA")
     assert "Indexador divergente: print prefixado, ANBIMA IPCA +" in fail.erros
     assert "indexador" not in fail.parcial["interpretado"] and "taxa" not in fail.parcial["interpretado"]
+
+
+def test_resolver_falha_mantem_publico(tmp_path, monkeypatch):
+    from app.domain.products.base import Indexer, ProductData, ProductType
+
+    env = Env(tmp_path, radar=StubRadar())
+    ext = _deb_extraction(codigo="AALM12", taxa="CDI + 1,60%", selos=("Isento IR", "Investidor Qualificado"))
+    monkeypatch.setattr(env.llm, "extract", lambda image, mime: ext)
+    env.svc.enqueue([shot("x")])
+    env.svc.process_next()
+    (fail,) = env.repo.list_failures("ABERTA")
+    form = ProductData(  # o formulário não tem campo de público
+        tipo=ProductType.DEBENTURE, nome="AEGEA", emissor="AEGEA", plataforma="BTG", indexador=Indexer.CDI_MAIS,
+        taxa=D("0.016"), data_vencimento=date(2029, 5, 15), valor_minimo=D("1000"), isento_ir=False,
+    )
+    assert env.svc.resolve_failure(fail.id, form).publico == "QUALIFICADO"
+    assert env.products.list()[0].publico == "QUALIFICADO"
+
+
+def test_renovacao_atualiza_publico(env, monkeypatch):
+    monkeypatch.setattr(env.llm, "extract", lambda image, mime: _deb_extraction())
+    env.svc.enqueue([shot("a")])
+    env.svc.process_next()
+    assert env.products.list()[0].publico is None
+    monkeypatch.setattr(env.llm, "extract",
+                        lambda image, mime: _deb_extraction(selos=("Isento IR", "Investidor Qualificado")))
+    env.svc.enqueue([shot("b")])
+    env.svc.process_next()
+    (p,) = env.products.list()
+    assert p.publico == "QUALIFICADO"

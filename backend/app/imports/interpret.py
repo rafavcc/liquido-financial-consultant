@@ -38,6 +38,7 @@ _NOME_EMISSOR = re.compile(
     r"^(?:CDB|LCI|LCA|LCD|CRI|CRA)\b\s*-?\s*(?P<emissor>.+?)\s*(?:-\s*[A-Za-zÇç]{3}/\d{0,4}\s*)?(?:\.\.\.|…)?$",
     re.IGNORECASE,
 )
+_NAO_ISENTO = re.compile(r"\bnao\s+(?:e\s+)?isent")
 _SUFIXO_MES = re.compile(r"\s*-\s*[A-Za-zÇç]{3}/\d{2,4}\s*$")
 _NOME_GENERICO = {"pos-fixado", "pos fixado", "prefixado", "pre-fixado", "ipca", "inflacao", "hibrido", "ultravioleta"}
 _TRIVIAL = {"", "-", "—", "–", "no vencimento", "nao ha", "n/a"}
@@ -80,8 +81,11 @@ def resolve_platform(ext: RawExtraction) -> str:
 
 
 def selo_isento(selos: list[str]) -> bool | None:
-    """True se algum selo diz isento; None (desconhecida) se nenhum diz."""
-    return True if any("isento" in plain(s) or "isenta" in plain(s) for s in selos) else None
+    """True se algum selo diz isento; False se diz "não isento"; None (desconhecida) se nenhum diz."""
+    textos = [plain(s) for s in selos]
+    if any(_NAO_ISENTO.search(t) for t in textos):
+        return False
+    return True if any("isento" in t or "isenta" in t for t in textos) else None
 
 
 def selo_publico(selos: list[str]) -> Literal["QUALIFICADO", "PROFISSIONAL"] | None:
@@ -166,6 +170,7 @@ def interpret_offer(
         isento_ir = selo_isento(raw.selos)
         if (publico := selo_publico(raw.selos)) is not None:
             notas.append(f"Público: investidor {publico.lower()}")
+            interp["publico"] = publico
     choice = choose_rate(raw.taxas, tipo, venc, settings, today, isento=isento_ir)
     indexador = taxa = None
     if isinstance(choice, RateAmbiguous):

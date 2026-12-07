@@ -15,9 +15,9 @@ from app.data.imports_repo import ImportItem, ImportRepository, PrintStore
 from app.data.repositories import ProductRepository, SettingsRepository
 from app.domain.offers import offer_key
 from app.imports.conferencia import DadosDebentures
-from app.domain.products.base import ProductData
+from app.domain.products.base import ProductData, ProductType
 from app.domain.products.validation import validate_product
-from app.imports.interpret import Created, Failed, Ignored, interpret_offer, resolve_platform
+from app.imports.interpret import Created, Failed, Ignored, interpret_offer, resolve_platform, selo_publico
 from app.imports.parsing import parse_amortizacao, parse_periodicidade
 from app.imports.llm import LlmBadResponse, LlmClient, LlmRejected, LlmUnavailable
 
@@ -230,6 +230,8 @@ class ImportService:
                 update["observacoes"] = "\n".join(notas)
             elif not minimo_desconhecido and found.print_id is not None and found.print_id in batch_print_ids:
                 update["valor_minimo"] = min(found.valor_minimo, data.valor_minimo)
+            if data.publico is not None and data.publico != found.publico:
+                update["publico"] = data.publico
             if isencao_conferida and data.isento_ir is not None and data.isento_ir != found.isento_ir:
                 update["isento_ir"] = data.isento_ir
                 obs = update.get("observacoes", found.observacoes or "")
@@ -262,6 +264,11 @@ class ImportService:
                 update["juros_periodicos"] = j
             if data.amortizacao is None and (a := parse_amortizacao(raw.get("amortizacao"))):
                 update["amortizacao"] = a
+            if data.tipo == ProductType.DEBENTURE and data.publico is None:
+                # o formulário não tem campo de público: vem do que o print mostrou
+                update["publico"] = failure.parcial.get("interpretado", {}).get("publico") or selo_publico(
+                    raw.get("selos") or []
+                )
             data = data.model_copy(update=update)
             item = self._repo.get_item(failure.item_id)
             batch = self._repo.get_batch(item.batch_id) if item else None
