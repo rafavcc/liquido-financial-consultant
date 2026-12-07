@@ -1,6 +1,6 @@
 """Linhas do Radar de crédito privado: taxa, prêmio sobre o Tesouro, IR, alertas e ordem (spec 5.1–5.5)."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -11,9 +11,15 @@ from app.domain.calendar import BusinessCalendar
 from app.domain.radar_models import (
     CertificadoCvm,
     DebentureAnbima,
+    ArquivoAnbima,
     EntradaRadar,
     Indexador,
+    ItemSaiu,
+    MudancaPreco,
+    MudancaTaxa,
+    Mudancas,
     Publico,
+    StatusFonte,
     Taxa,
 )
 from app.domain.settings import Settings
@@ -196,3 +202,121 @@ def montar_titulos(
         ate_mes = max(c.data_referencia for c in entrada.cvm)
         titulos += [_certificado(c, ref, settings, hoje) for c in certificados_vigentes(entrada.cvm, hoje, ate_mes)]
     return sorted(titulos, key=_ordem)
+
+
+class RadarView(BaseModel):
+    data_anbima: date | None
+    data_cvm: date | None
+    data_precos: date | None
+    vence_ate: date  # limite de vencimento aplicado (Settings.radar_prazo_maximo_anos)
+    titulos: list[TituloRadar]
+    mudancas: Mudancas
+    fontes: list[StatusFonte] = []
+
+
+def data_limite(hoje: date, anos: int) -> date:
+    """Mesmo dia e mês, `anos` depois; 29/02 vira 28/02."""
+    try:
+        return hoje.replace(year=hoje.year + anos)
+    except ValueError:
+        return hoje.replace(year=hoje.year + anos, day=28)
+
+
+def _comparar_debentures(
+    atual: ArquivoAnbima, antes: ArquivoAnbima, janela, settings: Settings, m: Mudancas
+) -> None:
+    antigos = {d.codigo: d for d in antes.titulos}
+    for d in atual.titulos:
+        a = antigos.get(d.codigo)
+        if a is None:
+            continue
+        de, para = a.taxa.valor, d.taxa.valor
+        if de is not None and para is not None and abs(para - de) > settings.radar_limite_mudanca_taxa:
+            m.taxa_mudou.append(MudancaTaxa(codigo=d.codigo, janela=janela, de=de, para=para))
+        de, para = a.pct_par, d.pct_par
+        if de and para is not None and (de - para) / de > settings.radar_limite_queda_preco:
+            m.preco_caiu.append(MudancaPreco(codigo=d.codigo, janela=janela, de=de, para=para))
+
+
+def calcular_mudancas(entrada: EntradaRadar, settings: Settings, hoje: date) -> Mudancas:
+    m = Mudancas()
+    atual, anterior = entrada.anbima, entrada.anbima_anterior
+    if atual is not None and anterior is not None:
+        agora = {d.codigo for d in atual.titulos}
+        antes = {d.codigo: d for d in anterior.titulos}
+        m.novos += [d.codigo for d in atual.titulos if d.codigo not in antes]
+        m.sairam += [ItemSaiu(codigo=c, tipo="DEB", emissor=d.emissor) for c, d in antes.items() if c not in agora]
+        _comparar_debentures(atual, anterior, "ANTERIOR", settings, m)
+    if atual is not None and entrada.anbima_5du is not None:
+        _comparar_debentures(atual, entrada.anbima_5du, "5DU", settings, m)
+
+    meses = sorted({c.data_referencia for c in entrada.cvm}, reverse=True)
+    if len(meses) >= 2:
+        agora_c = {c.codigo: c for c in certificados_vigentes(entrada.cvm, hoje, meses[0])}
+        antes_c = {c.codigo: c for c in certificados_vigentes(entrada.cvm, hoje, meses[1])}
+        m.novos += [c for c in agora_c if c not in antes_c]
+        m.sairam += [
+            ItemSaiu(codigo=c.codigo, tipo=c.tipo, emissor=c.securitizadora or c.nome_emissao or "")
+            for k, c in antes_c.items() if k not in agora_c
+        ]
+        m.entraram_em_atraso += [
+            k for k, c in agora_c.items()
+            if c.situacao == "EM_ATRASO" and k in antes_c and antes_c[k].situacao == "ADIMPLENTE"
+        ]
+
+    desde = hoje - timedelta(days=settings.radar_dias_ofertas)
+    m.ofertas_recentes = sorted(
+        (o for o in entrada.ofertas if o.data_registro >= desde), key=lambda o: o.data_registro, reverse=True
+    )
+    return m
+
+
+def _vencimentos(entrada: EntradaRadar) -> dict[str, date | None]:
+    """Vencimento conhecido de cada código, em qualquer foto (as que saíram só existem nas antigas)."""
+    venc: dict[str, date | None] = {}
+    for arq in (entrada.anbima_5du, entrada.anbima_anterior, entrada.anbima):
+        if arq is not None:
+            venc.update({d.codigo: d.vencimento for d in arq.titulos})
+    for c in sorted(entrada.cvm, key=lambda c: c.data_referencia):
+        venc[c.codigo] = c.vencimento
+    return venc
+
+
+def montar_radar(
+    entrada: EntradaRadar, ref: ReferenciaMercado, settings: Settings, hoje: date, cal: BusinessCalendar
+) -> RadarView:
+    limite = data_limite(hoje, settings.radar_prazo_maximo_anos)
+    venc = _vencimentos(entrada)
+
+    def dentro(codigo: str) -> bool:
+        v = venc.get(codigo)
+        return v is not None and v <= limite
+
+    m = calcular_mudancas(entrada, settings, hoje)
+    m = Mudancas(
+        novos=[c for c in m.novos if dentro(c)],
+        sairam=[s for s in m.sairam if dentro(s.codigo)],
+        taxa_mudou=[x for x in m.taxa_mudou if dentro(x.codigo)],
+        preco_caiu=[x for x in m.preco_caiu if dentro(x.codigo)],
+        entraram_em_atraso=[c for c in m.entraram_em_atraso if dentro(c)],
+        ofertas_recentes=m.ofertas_recentes,
+    )
+    novos = set(m.novos)
+    subiu = {x.codigo: x.para > x.de for x in m.taxa_mudou if x.janela == "ANTERIOR"}
+    titulos = []
+    for t in montar_titulos(entrada, ref, settings, hoje, cal):
+        if t.vencimento is None or t.vencimento > limite:
+            continue
+        if t.codigo in novos:
+            t = t.model_copy(update={"mudanca": "NOVO"})
+        elif t.codigo in subiu:
+            t = t.model_copy(update={"mudanca": "SUBIU" if subiu[t.codigo] else "CAIU"})
+        titulos.append(t)
+    return RadarView(
+        data_anbima=entrada.anbima.data if entrada.anbima else None,
+        data_cvm=max((c.data_referencia for c in entrada.cvm), default=None),
+        data_precos=None,
+        vence_ate=limite,
+        titulos=titulos,
+        mudancas=m,
+    )

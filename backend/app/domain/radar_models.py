@@ -112,3 +112,35 @@ class EntradaRadar(BaseModel):
     ofertas: list[OfertaCvm]
     precos: Any = None  # Task 10: ArquivoPrecos | None
     precos_anterior: Any = None
+
+
+TipoTitulo = Literal["DEB", "CRA", "CRI"]
+
+
+class MudancaTaxa(BaseModel):
+    codigo: str
+    janela: Literal["ANTERIOR", "5DU"]
+    de: Decimal
+    para: Decimal
+
+
+class MudancaPreco(BaseModel):  # sobre pct_par
+    codigo: str
+    janela: Literal["ANTERIOR", "5DU"]
+    de: Decimal
+    para: Decimal
+
+
+class ItemSaiu(BaseModel):
+    codigo: str
+    tipo: TipoTitulo
+    emissor: str
+
+
+class Mudancas(BaseModel):
+    novos: list[str] = []
+    sairam: list[ItemSaiu] = []
+    taxa_mudou: list[MudancaTaxa] = []
+    preco_caiu: list[MudancaPreco] = []
+    entraram_em_atraso: list[str] = []
+    ofertas_recentes: list[OfertaCvm] = []
