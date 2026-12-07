@@ -140,16 +140,22 @@ export function Importar() {
     onError: (e) => setErro(e instanceof ApiError ? e.messages.join(" · ") : "Falha ao descartar."),
   });
 
-  const pendentes = (lotes.data ?? []).reduce((n, b) => n + b.pendentes, 0);
-  const anterior = useRef(0);
+  // Conta os itens que já terminaram: quando o número sobe, há produtos ou falhas novos. Contar
+  // pendentes não basta: um lote rápido pode terminar antes de uma consulta o ver pendente.
+  const terminados = lotes.data?.reduce(
+    (n, b) => n + b.itens.filter((i) => i.status !== "NA_FILA" && i.status !== "LENDO").length,
+    0,
+  );
+  const anterior = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (anterior.current > 0 && pendentes === 0) {
+    if (terminados === undefined) return;
+    if (anterior.current !== undefined && terminados > anterior.current) {
       void qc.invalidateQueries({ queryKey: ["products"] });
       void qc.invalidateQueries({ queryKey: ["simulate"] });
       void qc.invalidateQueries({ queryKey: ["imports", "failures"] });
     }
-    anterior.current = pendentes;
-  }, [pendentes, qc]);
+    anterior.current = terminados;
+  }, [terminados, qc]);
 
   const upload = useMutation({
     mutationFn: api.imports.upload,

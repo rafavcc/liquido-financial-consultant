@@ -203,3 +203,17 @@ test("ao concluir o lote a lista de falhas é invalidada e refeita", async () =>
     vi.useRealTimers();
   }
 });
+
+test("lote que já volta concluído depois do envio também refaz falhas e ranking", async () => {
+  imports.list.mockResolvedValueOnce([]).mockResolvedValue([lote([item({ falhas: 1 })])]);
+  imports.failures.mockResolvedValueOnce([]).mockResolvedValue([falha()]);
+  imports.upload.mockResolvedValue({ lote: lote([item({ status: "NA_FILA" })]), recusados: [] });
+  const { invalidate } = setup();
+  const input = await screen.findByLabelText("Escolher prints");
+  await waitFor(() => expect(input).toBeEnabled());
+  await userEvent.upload(input, [png("a.png")]);
+  expect(await screen.findByRole("region", { name: "Falhas" })).toBeInTheDocument();
+  const keys = invalidate.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown[] }).queryKey));
+  expect(keys).toContain(JSON.stringify(["products"]));
+  expect(keys).toContain(JSON.stringify(["simulate"]));
+});
