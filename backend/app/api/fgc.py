@@ -39,13 +39,17 @@ def _sugestao(s: dict) -> dict:
             "data_base": s.get("data_base")}  # fmt: skip
 
 
-def _grupo(g: dict, s: Settings) -> dict:
+_MALFORMADO = (KeyError, TypeError, ValueError, ArithmeticError, AttributeError)
+
+
+def _grupo(g: dict, s: Settings, ofertas_do_grupo: list[str]) -> dict:
     total, limite = Decimal(g["total"]), s.fgc_limite
     status = "acima" if total > limite else "aviso" if total >= s.fgc_aviso_pct * limite else "ok"
     return {
         "chave": g["key"], "rotulo": g["label"], "instituicoes": g.get("institutions", []), "vinculado": g["linked"],
         "inativo": g.get("inactive", False), "total": str(total), "pct_limite": str((total / limite).quantize(_PCT)),
         "folga": str(max(limite - total, Decimal(0))), "status": status,
+        "emissores": sorted({p["issuer"] for p in g["positions"] if p.get("issuer")} | set(ofertas_do_grupo)),
         "posicoes": [{"nome": p["name"], "instituicao": p["institution"], "valor": p["value"], "data": p["reference_date"]}
                      for p in g["positions"]],
     }  # fmt: skip
@@ -76,12 +80,23 @@ def exposicao(c: Container = Depends(get_container)) -> dict:
     ofertas = _ofertas_fgc(c)
     try:
         d = c.bruto.exposure()
-        res = c.bruto.resolve(list(ofertas))["results"] if ofertas else {}
+        res = c.bruto.resolve(list(ofertas)) if ofertas else {"results": {}}
     except BrutoUnavailable as e:
         return _vazio(settings, e.motivo)
     except BrutoError as e:
         return _vazio(settings, e.detail)
-    grupos = sorted((_grupo(g, settings) for g in d["groups"]), key=lambda g: -Decimal(g["pct_limite"]))
+    try:
+        return _montar(d, res["results"], ofertas, settings)
+    except _MALFORMADO:
+        return _vazio(settings, "Bruto respondeu algo inesperado")
+
+
+def _montar(d: dict, res: dict, ofertas: dict[str, list[str]], settings: Settings) -> dict:
+    por_chave: dict[str, list[str]] = {}
+    for nome, r in res.items():
+        if r.get("linked"):
+            por_chave.setdefault(r["key"], []).append(nome)
+    grupos = sorted((_grupo(g, settings, por_chave.get(g["key"], [])) for g in d["groups"]), key=lambda g: -Decimal(g["pct_limite"]))
     limite = settings.fgc_limite
     totais = [Decimal(g["total"]) for g in grupos]
     protegido = sum((min(t, limite) for t in totais), Decimal(0))
@@ -154,14 +169,14 @@ def resolver_exposicao(bruto: BrutoApi, nomes: list[str]) -> dict[str, Exposicao
     """Para o Comparador: None quando o Bruto não respondeu."""
     try:
         res = bruto.resolve(nomes, suggestions=False)["results"]  # o Comparador não precisa das sugestões
-    except (BrutoUnavailable, BrutoError):
+        out: dict[str, ExposicaoGrupo | None] = {}
+        for nome in nomes:
+            r = res.get(nome)
+            if r and r.get("linked"):
+                asof = r.get("as_of")
+                out[nome] = ExposicaoGrupo(r["label"], Decimal(r.get("total", "0")), date.fromisoformat(asof) if asof else None)
+            else:
+                out[nome] = None
+        return out
+    except (BrutoUnavailable, BrutoError, *_MALFORMADO):
         return None
-    out: dict[str, ExposicaoGrupo | None] = {}
-    for nome in nomes:
-        r = res.get(nome)
-        if r and r.get("linked"):
-            asof = r.get("as_of")
-            out[nome] = ExposicaoGrupo(r["label"], Decimal(r.get("total", "0")), date.fromisoformat(asof) if asof else None)
-        else:
-            out[nome] = None
-    return out

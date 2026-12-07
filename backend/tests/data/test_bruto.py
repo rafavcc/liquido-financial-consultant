@@ -103,3 +103,9 @@ def test_resolve_can_skip_suggestions():
 
     client(handler).resolve(["A"], suggestions=False)
     assert seen == [{"names": ["A"], "suggestions": False}]
+
+
+def test_non_json_200_is_unavailable():
+    with pytest.raises(BrutoUnavailable) as e:
+        client(lambda req: httpx.Response(200, text="<html>app</html>")).exposure()
+    assert e.value.motivo == "Bruto respondeu algo inesperado"

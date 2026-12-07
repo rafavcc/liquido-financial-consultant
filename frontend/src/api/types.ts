@@ -298,6 +298,7 @@ export interface FgcPosicao { nome: string; instituicao: string; valor: Decimal;
 export interface FgcGrupo {
   chave: string; rotulo: string; instituicoes: string[]; vinculado: boolean; inativo: boolean;
   total: Decimal; pct_limite: Decimal; folga: Decimal; status: "ok" | "aviso" | "acima"; posicoes: FgcPosicao[];
+  emissores: string[];
 }
 export interface FgcSemVinculo { nome: string; origem: "bruto" | "liquido"; total: Decimal; produtos: string[]; sugestoes: FgcSugestao[] }
 export interface FgcBase { data_base: string | null; verificado_em: string | null; erro: string | null; desatualizada: boolean }

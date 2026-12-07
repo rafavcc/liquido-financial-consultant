@@ -27,7 +27,7 @@ function Barra({ g }: { g: FgcGrupo }) {
   );
 }
 
-function GrupoRow({ g, marcado, onMarcar }: { g: FgcGrupo; marcado: boolean; onMarcar: (v: boolean) => void }) {
+function GrupoRow({ g, marcado, onMarcar, desvincular }: { g: FgcGrupo; marcado: boolean; onMarcar: (v: boolean) => void; desvincular: (nome: string) => void }) {
   const podeJuntar = g.vinculado && !g.chave.startsWith("MERGE:");
   return (
     <li data-testid="fgc-grupo" className="border-t border-line py-3 first:border-t-0">
@@ -62,6 +62,19 @@ function GrupoRow({ g, marcado, onMarcar }: { g: FgcGrupo; marcado: boolean; onM
               </div>
             ))}
             {g.instituicoes.length > 0 && <p className="text-xs text-muted">Instituições do grupo: {g.instituicoes.join(", ")}</p>}
+            {g.vinculado && g.emissores.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-muted">Nomes vinculados a este grupo:</span>
+                {g.emissores.map((e) => (
+                  <span key={e} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5">
+                    {e}
+                    <button type="button" className="text-accent underline" aria-label={`Desvincular ${e}`} onClick={() => desvincular(e)}>
+                      desvincular
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </details>
       </div>
@@ -113,6 +126,7 @@ function Conteudo({ v }: { v: FgcView }) {
     onSuccess: () => { setMarcados([]); setNome(""); return done.onSuccess(); },
   });
   const separar = useMutation({ mutationFn: (id: number) => api.fgcSeparar(id), ...done });
+  const desvincular = useMutation({ mutationFn: (nome: string) => api.fgcDesvincular(nome), ...done });
   const atualizar = useMutation({ mutationFn: api.fgcAtualizarBase, ...done });
   const t = v.totais!;
   const b = v.base!;
@@ -145,7 +159,7 @@ function Conteudo({ v }: { v: FgcView }) {
         </p>
         <ul className="mt-2">
           {v.grupos.map((g) => (
-            <GrupoRow key={g.chave} g={g} marcado={marcados.includes(g.chave)}
+            <GrupoRow key={g.chave} g={g} marcado={marcados.includes(g.chave)} desvincular={(n) => desvincular.mutate(n)}
               onMarcar={(m) => setMarcados((xs) => (m ? [...xs, g.chave] : xs.filter((x) => x !== g.chave)))} />
           ))}
           {!v.grupos.length && <li className="py-3 text-sm text-muted">Nenhum produto coberto pelo FGC na carteira.</li>}

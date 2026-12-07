@@ -55,11 +55,18 @@ class BrutoClient:
             raise BrutoUnavailable(f"Bruto respondeu erro {r.status_code}")
         if r.status_code >= 400:
             try:
-                detail = str(r.json().get("detail", ""))
+                body = r.json()
+                detail = body.get("detail", "") if isinstance(body, dict) else ""
+                detail = "; ".join(str(x.get("msg", x)) if isinstance(x, dict) else str(x) for x in detail) if isinstance(detail, list) else str(detail)
             except ValueError:
                 detail = ""
             raise BrutoError(r.status_code, detail or f"Bruto respondeu erro {r.status_code}")
-        return None if r.status_code == 204 or not r.content else r.json()
+        if r.status_code == 204 or not r.content:
+            return None
+        try:
+            return r.json()
+        except ValueError as e:  # ex.: o SPA do Bruto responde HTML para rota que ele não conhece
+            raise BrutoUnavailable("Bruto respondeu algo inesperado") from e
 
     def exposure(self) -> dict:
         return self._call("GET", "/api/fgc")

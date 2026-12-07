@@ -109,3 +109,28 @@ def test_simulate_alerta_conglomerado(tmp_path):
         codes = _alert_codes(resp)["CDB Original"]
         novos = codes & {"FGC_CONGLOMERADO", "FGC_INDISPONIVEL", "FGC_SEM_VINCULO"}
         assert novos == ({esperado} if esperado else set()), (esperado, codes)
+
+
+class GarbageBruto(FixtureBrutoClient):
+    def exposure(self):
+        return {"groups": [{"key": "X"}]}
+
+    def resolve(self, names, suggestions=True):
+        return {"results": {n: {"linked": True, "label": "X", "total": "abc", "as_of": "ontem"} for n in names}}
+
+
+def test_resposta_estranha_do_bruto_nao_derruba(tmp_path):
+    c = make(tmp_path, GarbageBruto(BRUTO))
+    d = c.get("/api/fgc").json()
+    assert d["disponivel"] is False and d["motivo"] == "Bruto respondeu algo inesperado"
+    assert c.post("/api/products", json=produto(nome="CDB Original", emissor="Banco Original")).status_code == 201
+    r = c.post("/api/simulate", json={"valor": "15000", "data_alvo": "2029-01-01"})
+    assert r.status_code == 200
+    assert "FGC_INDISPONIVEL" in _alert_codes(r.json())["CDB Original"]
+
+
+def test_grupo_lista_emissores_vinculados(tmp_path):
+    c = make(tmp_path, FixtureBrutoClient(BRUTO))
+    assert c.post("/api/products", json=produto(nome="CDB Original", emissor="Banco Original")).status_code == 201
+    jf = c.get("/api/fgc").json()["grupos"][0]
+    assert jf["emissores"] == ["Banco Original", "Banco Original S.A.", "PicPay Bank"]
