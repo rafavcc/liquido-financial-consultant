@@ -28,7 +28,7 @@
 
 ---
 
-### Tarefa 1: Cliente do Bruto
+### Task 1: Cliente do Bruto
 
 **Files:** Create `backend/app/data/bruto.py`, `backend/tests/data/test_bruto.py`, `backend/tests/fixtures/bruto/fgc.json`, `backend/tests/fixtures/bruto/resolve.json`, `backend/tests/fixtures/bruto/institutions.json`. Modify `backend/app/deps.py` (campo `bruto: BrutoApi | None` no `Container`; `build_container(..., bruto: BrutoApi | None = None)` e `create_app(..., bruto=None)` repassam), `backend/tests/conftest.py` (`os.environ.setdefault("LIQUIDO_BRUTO", "off")`).
 
@@ -53,7 +53,7 @@
 - [ ] **Passo 4:** `uv run pytest -q` → tudo passa.
 - [ ] **Passo 5: Commit** `feat(fgc): cliente do Bruto`
 
-### Tarefa 2: Alertas por conglomerado no domínio
+### Task 2: Alertas por conglomerado no domínio
 
 **Files:** Create `backend/app/domain/fgc.py`, `backend/tests/domain/test_fgc.py`. Modify `backend/app/domain/products/base.py` (`AlertCode`: `FGC_CONGLOMERADO`, `FGC_SEM_VINCULO`, `FGC_INDISPONIVEL`), `backend/app/domain/settings.py` (`fgc_aviso_pct`).
 
@@ -77,7 +77,7 @@
 - [ ] **Passo 2:** `uv run pytest tests/domain/test_fgc.py -q` → FAIL. **Passo 3:** Implementar. **Passo 4:** `uv run pytest -q` → passa.
 - [ ] **Passo 5: Commit** `feat(fgc): alertas de limite por conglomerado`
 
-### Tarefa 3: Rotas `/api/fgc*` e consulta no `/simulate`
+### Task 3: Rotas `/api/fgc*` e consulta no `/simulate`
 
 **Files:** Create `backend/app/api/fgc.py`, `backend/tests/api/test_fgc.py`. Modify `backend/app/main.py` (router), `backend/app/api/simulate.py`.
 
@@ -95,7 +95,7 @@
 - [ ] **Passo 2:** FAIL. **Passo 3:** Implementar. **Passo 4:** `uv run pytest -q` → passa (golden do simulate intacto, pois `LIQUIDO_BRUTO=off`).
 - [ ] **Passo 5: Commit** `feat(fgc): rotas da aba FGC e alerta no comparador`
 
-### Tarefa 4: Configurações
+### Task 4: Configurações
 
 **Files:** Modify `frontend/src/api/types.ts` (`fgc_aviso_pct`), `frontend/src/lib/settingsForm.ts`, `frontend/src/pages/Configuracoes.tsx`, `frontend/src/pages/Configuracoes.test.tsx`.
 
@@ -103,7 +103,7 @@
 - [ ] **Passo 2:** `cd frontend && npx vitest run src/pages/Configuracoes.test.tsx` → FAIL. **Passo 3:** Implementar (percentual com o mesmo helper dos outros campos de %). **Passo 4:** `npm test` → passa.
 - [ ] **Passo 5: Commit** `feat(fgc): aviso de proximidade do limite nas configurações`
 
-### Tarefa 5: Página FGC
+### Task 5: Página FGC
 
 **Files:** Create `frontend/src/pages/Fgc.tsx`, `frontend/src/pages/Fgc.test.tsx`. Modify `frontend/src/api/types.ts` (`FgcView` e afins, espelhando a Tarefa 3), `frontend/src/api/client.ts` (`fgc()`, `fgcVincular(nome, cod_inst)`, `fgcDesvincular(nome)`, `fgcJuntar(rotulo, membros)`, `fgcSeparar(id)`, `fgcInstituicoes(q)`, `fgcAtualizarBase()`), `frontend/src/App.tsx` (rota `/fgc`), `frontend/src/components/Layout.tsx` (item "FGC" depois de "Radar"), `frontend/src/components/AlertBadge.tsx` (`FGC_CONGLOMERADO` tom de alerta, `FGC_SEM_VINCULO` e `FGC_INDISPONIVEL` informativos; os três em `SHOW_MESSAGE`), `frontend/src/test/fixtures.ts`.
 
@@ -118,7 +118,7 @@
 - [ ] **Passo 2:** `npx vitest run src/pages/Fgc.test.tsx` → FAIL. **Passo 3:** Implementar. **Passo 4:** `npm test && npm run build` → passa.
 - [ ] **Passo 5: Commit** `feat(fgc): aba FGC`
 
-### Tarefa 6: e2e, docs e implantação
+### Task 6: e2e, docs e implantação
 
 **Files:** Create `frontend/e2e/fgc.spec.ts`. Modify `frontend/playwright.config.ts` (`LIQUIDO_BRUTO_FIXTURES` → `backend/tests/fixtures/bruto`), `README.md` (aba FGC, `BRUTO_BASE_URL`), `CLAUDE.md` (spec e plano do FGC na lista de documentos).
 
