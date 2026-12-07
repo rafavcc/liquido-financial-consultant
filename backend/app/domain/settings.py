@@ -64,6 +64,16 @@ class Settings(BaseModel):
     # validate_default=True faz o validador rodar também quando o alerta é omitido (padrão 14).
     oferta_expira_dias: int = 28
     oferta_alerta_dias: int = Field(14, validate_default=True)
+    # Radar de crédito privado
+    radar_limite_pct_par: Decimal = D("0.90")  # PU abaixo de 90% do par → alerta
+    radar_limite_desvio: Decimal = D("0.005")  # desvio padrão da taxa indicativa acima de 0,5 p.p.
+    radar_limite_mudanca_taxa: Decimal = D("0.005")  # "o que mudou": taxa ±0,5 p.p.
+    radar_limite_queda_preco: Decimal = D("0.05")  # "o que mudou": PU caiu mais de 5%
+    radar_dias_uteis_anbima_antigo: int = 3
+    radar_dias_precos_antigo: int = 7
+    radar_dias_cvm_antigo: int = 75
+    radar_dias_ofertas: int = 30
+    radar_prazo_maximo_anos: int = 10
 
     @field_validator("oferta_alerta_dias")
     @classmethod
@@ -102,6 +112,15 @@ class Settings(BaseModel):
         ):
             if getattr(self, name) < 0:
                 raise ValueError("prazo mínimo não pode ser negativo")
+
+        for name in ("radar_limite_pct_par", "radar_limite_desvio", "radar_limite_mudanca_taxa", "radar_limite_queda_preco"):
+            _check_rate(getattr(self, name), name)
+        for name in (
+            "radar_dias_uteis_anbima_antigo", "radar_dias_precos_antigo", "radar_dias_cvm_antigo",
+            "radar_dias_ofertas", "radar_prazo_maximo_anos",
+        ):
+            if getattr(self, name) < 1:
+                raise ValueError(f"{name} deve ser >= 1")
 
         if self.market_cache_ttl_hours < 1:
             raise ValueError("market_cache_ttl_hours deve ser >= 1")
