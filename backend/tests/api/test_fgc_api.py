@@ -43,7 +43,7 @@ def test_get_fgc_aplica_limites_do_liquido(tmp_path):
     jf = d["grupos"][0]
     assert jf["rotulo"] == "J&F" and jf["pct_limite"] == "0.9536" and jf["status"] == "aviso" and jf["folga"] == "11600.00"
     assert jf["posicoes"][0] == {"nome": "CDB Original 107% CDI", "instituicao": "xp", "valor": "120100.00", "data": "2026-11-30"}
-    assert [g["rotulo"] for g in d["grupos"]] == ["J&F", "BANCO BTG PACTUAL S.A."]  # sem vínculo fica só na lista de baixo
+    assert [g["rotulo"] for g in d["grupos"]] == ["J&F", "BANCO BTG PACTUAL S.A.", "Banco Gama S.A."]
     assert d["totais"] == {"coberto": "368400.00", "protegido": "368400.00", "teto_4_anos": "1000000", "excede_teto": False}
     assert d["base"] == {"data_base": "2026-06", "verificado_em": "2026-12-07T12:00:00+00:00", "erro": None, "desatualizada": False}
     assert d["juncoes"] == [{"id": 1, "rotulo": "J&F", "membros": ["C0080903", "C0088022"]}]

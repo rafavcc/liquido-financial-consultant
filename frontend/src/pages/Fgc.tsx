@@ -25,35 +25,40 @@ function GrupoRow({ g, juntando, marcado, onMarcar, desvincular, separar }: {
 }) {
   const cor = g.status === "ok" ? "text-muted" : g.status === "aviso" ? "text-warn" : "text-neg";
   return (
-    <li data-testid="fgc-grupo" className="border-t border-line py-3 first:border-t-0">
+    <li data-testid="fgc-grupo" className="group relative border-t border-line py-3 first:border-t-0 focus:outline-none" tabIndex={0}>
       <div className="flex items-start gap-3">
-        {juntando && !separar && (
+        {juntando && g.vinculado && !separar && (
           <input type="checkbox" className="mt-1" aria-label={`Juntar ${g.rotulo}`} checked={marcado} onChange={(e) => onMarcar(e.target.checked)} />
         )}
-        <details className="min-w-0 flex-1">
-          <summary className="cursor-pointer list-none">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <span className="font-medium">
-                {g.status !== "ok" && <span aria-hidden="true">⚠ </span>}
-                {g.rotulo}
-                {g.inativo && <span className="ml-2 rounded-full bg-warn-bg px-2 py-0.5 text-[11px] text-warn">inativa no BC</span>}
-              </span>
-              <span className="num text-sm">
-                {formatBRL(g.total)} · <span className={cor}>{formatPct(g.pct_limite, 1)}</span>
-                {g.status !== "ok" && <span className="text-muted"> · cabem {formatBRL(g.folga)}</span>}
-              </span>
+        <div className="min-w-0 flex-1 cursor-default">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <span className="font-medium">
+              {g.status !== "ok" && <span aria-hidden="true">⚠ </span>}
+              {g.rotulo}
+              {!g.vinculado && <span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-[11px] text-muted">sem vínculo</span>}
+              {g.inativo && <span className="ml-2 rounded-full bg-warn-bg px-2 py-0.5 text-[11px] text-warn">inativa no BC</span>}
+            </span>
+            <span className="num text-sm">
+              {formatBRL(g.total)} · <span className={cor}>{formatPct(g.pct_limite, 1)}</span>
+              {" · "}<span className="text-muted">folga {formatBRL(g.folga)}</span>
+            </span>
+          </div>
+          <div className="mt-2"><Barra g={g} /></div>
+        </div>
+      </div>
+      {/* composição: aparece com o mouse em cima (ou ao tocar, no celular) */}
+      <div role="tooltip" className="absolute inset-x-0 top-full z-20 hidden pt-1 group-hover:block group-focus-within:block">
+        <div className="space-y-1 rounded-xl border border-line bg-surface p-3 text-sm shadow-card">
+          {g.posicoes.map((p, i) => (
+            <div key={i} className="flex justify-between gap-3">
+              <span className="text-muted">{p.nome} · {p.instituicao} · {formatDate(p.data)}</span>
+              <span className="num">{formatBRL(p.valor)}</span>
             </div>
-            <div className="mt-2"><Barra g={g} /></div>
-          </summary>
-          <div className="mt-3 space-y-1 text-sm">
-            {g.posicoes.map((p, i) => (
-              <div key={i} className="flex justify-between gap-3">
-                <span className="text-muted">{p.nome} · {p.instituicao} · {formatDate(p.data)}</span>
-                <span className="num">{formatBRL(p.valor)}</span>
-              </div>
-            ))}
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted">
-              {g.emissores.map((e) => (
+          ))}
+          {!g.posicoes.length && <p className="text-muted">Sem posições na carteira.</p>}
+          {(g.vinculado && g.emissores.length > 0) || separar ? (
+            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2 text-xs text-muted">
+              {g.vinculado && g.emissores.map((e) => (
                 <span key={e} className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5">
                   {e}
                   <button type="button" className="text-accent" aria-label={`Desvincular ${e}`} title="Desvincular" onClick={() => desvincular(e)}>×</button>
@@ -63,8 +68,8 @@ function GrupoRow({ g, juntando, marcado, onMarcar, desvincular, separar }: {
                 <button type="button" className="text-accent underline" aria-label={`Separar ${g.rotulo}`} onClick={separar}>separar junção</button>
               )}
             </div>
-          </div>
-        </details>
+          ) : null}
+        </div>
       </div>
     </li>
   );
@@ -149,18 +154,6 @@ function Conteudo({ v }: { v: FgcView }) {
       )}
       {erro && <div role="alert" className="rounded-xl border border-neg/30 bg-neg-bg px-3 py-2 text-sm text-neg">{erro}</div>}
 
-      {v.sem_vinculo.length > 0 && (
-        <section className={CARD}>
-          <h2 className="font-semibold">Falta vincular</h2>
-          <p className="text-sm text-muted">Clique na instituição certa: todos os nomes da linha vão para ela.</p>
-          <ul className="mt-2">
-            {v.sem_vinculo.map((s) => (
-              <SemVinculo key={s.chave} s={s} pendente={vincular.isPending} vincular={(cod) => vincular.mutate({ nomes: s.nomes, cod })} />
-            ))}
-          </ul>
-        </section>
-      )}
-
       <section className={CARD}>
         <ul>
           {v.grupos.map((g) => {
@@ -192,6 +185,18 @@ function Conteudo({ v }: { v: FgcView }) {
           </div>
         )}
       </section>
+
+      {v.sem_vinculo.length > 0 && (
+        <section className={CARD}>
+          <h2 className="font-semibold">Falta vincular</h2>
+          <p className="text-sm text-muted">Clique na instituição certa: todos os nomes da linha vão para ela.</p>
+          <ul className="mt-2">
+            {v.sem_vinculo.map((s) => (
+              <SemVinculo key={s.chave} s={s} pendente={vincular.isPending} vincular={(cod) => vincular.mutate({ nomes: s.nomes, cod })} />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

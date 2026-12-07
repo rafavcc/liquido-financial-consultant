@@ -28,6 +28,7 @@ const VIEW: FgcView = {
       posicoes: [{ nome: "CDB Original 107% CDI", instituicao: "xp", valor: "120100.00", data: "2026-11-30" }] }),
     grupo({}),
     grupo({ chave: "C0080460", rotulo: "OMNI S.A. - CREDITO FINANCIAMENTO E INVESTIMENTO", total: "60000.00", pct_limite: "0.2400", folga: "190000.00", posicoes: [] }),
+    grupo({ chave: "NAME:banco gama", rotulo: "Banco Gama S.A.", vinculado: false, total: "50000.00", pct_limite: "0.2000", folga: "200000.00", posicoes: [] }),
   ],
   sem_vinculo: [
     { chave: "INST:11111111", nomes: ["Banco Gama S.A.", "BANCO GAMA"], total: "50000.00", provavel: "BANCO GAMA S.A.", ja_tem: "50000.00",
@@ -63,8 +64,10 @@ test("grupos em ordem de % do limite, com total, percentual e folga", async () =
   expect(linhas[0]).toHaveTextContent("J&F");
   expect(linhas[0]).toHaveTextContent("R$ 238.400,00");
   expect(linhas[0]).toHaveTextContent("95,4%");
-  expect(linhas[0]).toHaveTextContent("cabem R$ 11.600,00");
+  expect(linhas[0]).toHaveTextContent("folga R$ 11.600,00");
   expect(linhas[1]).toHaveTextContent("BANCO BTG PACTUAL S.A.");
+  expect(linhas[3]).toHaveTextContent("Banco Gama S.A.sem vínculo"); // todos os grupos têm barra, vinculados ou não
+  expect(within(linhas[0]).getByRole("tooltip", { hidden: true })).toHaveTextContent("CDB Original 107% CDI · xp · 30/11/2026");
   expect(screen.getByText(/base do BC 06\/2026/)).toBeInTheDocument();
   expect(screen.getByText(/protegido R\$ 428\.400,00 de R\$ 1\.000\.000,00/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Atualizar base" })).toBeNull(); // só aparece com a base velha ou com erro

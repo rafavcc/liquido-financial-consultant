@@ -211,8 +211,8 @@ oferta com grafias diferentes) e emissores de ofertas onde ele não tem nada (ex
   (carteira e ofertas). Aparece só o que toca algo que você tem: nome com saldo na carteira, ou oferta de um grupo
   onde você já tem saldo. Um clique numa sugestão vincula todos os nomes da linha (`POST /api/fgc/vinculos` com
   `nomes`). Mostra até 3 sugestões; a busca fica atrás de "outra…".
-- **Grupos:** só os vinculados (os sem vínculo estão em "Falta vincular"); os totais e o teto de 4 anos seguem
-  contando tudo. "Juntar grupos…" abre o modo de juntar; "separar junção" fica dentro do grupo juntado. "Atualizar
+- **Grupos:** todos, com barra, um embaixo do outro (os sem vínculo com a etiqueta "sem vínculo"); a composição
+  (posições, nomes vinculados) aparece ao passar o mouse (ou ao tocar, no celular). "Falta vincular" vem depois. "Juntar grupos…" abre o modo de juntar; "separar junção" fica dentro do grupo juntado. "Atualizar
   base" só aparece com a base velha ou com erro. A lista de instituições do grupo saiu.
 - **Comparador:** oferta sem vínculo de um grupo onde você não tem nada não gera `FGC_SEM_VINCULO`; conta como
   exposição zero (só a oferta, rótulo = grupo provável). `FGC_SEM_VINCULO` fica para quando você já tem saldo no nome

@@ -98,7 +98,7 @@ def _montar(d: dict, res: dict, ofertas: dict[str, list[str]], settings: Setting
         if r.get("linked"):
             por_chave.setdefault(r["key"], []).append(nome)
     todos = [_grupo(g, settings, por_chave.get(g["key"], [])) for g in d["groups"]]
-    grupos = sorted((g for g in todos if g["vinculado"]), key=lambda g: -Decimal(g["pct_limite"]))
+    grupos = sorted(todos, key=lambda g: -Decimal(g["pct_limite"]))
     limite = settings.fgc_limite
     totais = [Decimal(g["total"]) for g in todos]
     protegido = sum((min(t, limite) for t in totais), Decimal(0))
