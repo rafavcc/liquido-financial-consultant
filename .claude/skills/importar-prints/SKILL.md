@@ -49,7 +49,7 @@ O Unsloth Studio fica de fora (regra 9 do `CLAUDE.md`): nenhuma chamada a ele.
 
    Confira cada linha `CRIA` contra o print (tipo, indexador, taxa como fração, vencimento, mínimo,
    juros, amortização). Linhas `FALHA` e `IGNORA` têm de ter um motivo que você espera. Pronto
-   quando: nenhuma linha surpreende.
+   quando: nenhuma linha surpreende e o usuário respondeu sobre cada oferta de tipo indefinido.
 
 5. **Grave.** O mesmo comando sem `--dry-run`. O script copia o banco para
    `liquido.db.bak-AAAAMMDD-HHMMSS` antes e imprime as contagens por print e o id do lote.
@@ -67,14 +67,20 @@ O `interpret.py` decide indexador, taxa, IR e liquidez. Você copia o texto da t
   produto isento e a funde com a taxa num CDB.
 - **Liquidez**: as tabelas do BTG não mostram, então `DESCONHECIDA`. O selo "Mercado secundário" não
   é liquidez.
-- **Tipo pelo código**, quando o nome não traz: `CRA0...` é CRA, `CRI0...` é CRI. Código no formato
-  novo (`24I0153161`) não distingue CRA, CRI nem CDCA: use `OUTRO` e conte ao usuário, que decide e
-  cadastra à mão se quiser.
+- **Tipo pelo código**, quando o nome não traz: `CRA0...` é CRA, `CRI0...` é CRI.
+- **Tipo indefinido** (regra do usuário, 2026-12-07): oferta cujo nome não traz o tipo e cujo código
+  também não diz (ex.: "VAMOS", código `24I01531614`, na aba CRA/CRI/CDCA; pode ser CRA, CRI ou CDCA)
+  é descartada, mas **só depois de o usuário confirmar**. Antes do passo 5, liste cada uma (nome,
+  código, taxa, vencimento) e pergunte; o usuário dá a palavra final. Confirmado o descarte, ela entra
+  no lote como `OUTRO`; se ele disser o tipo, use o tipo dito.
 - **Fora do escopo da importação** (viram `IGNORA` por desenho): Tesouro (vem do Tesouro Direto),
   debêntures, LF, CDCA, CPR e fundos.
 - **Mesmo papel com outra taxa** (ex.: CRA BRF de 17,01% para 15,73%) gera produto novo: a renovação
-  só casa com tipo, plataforma, indexador, taxa, vencimento e emissor iguais. O antigo continua lá até
-  expirar; mencione ao usuário.
+  só casa com tipo, plataforma, indexador, taxa, vencimento e emissor iguais. Regra do usuário
+  (2026-12-07): **fica o mais novo**. Depois de gravar, confirme que é o mesmo papel (mesmo `Código:`
+  nas observações, mesmo vencimento e juros) e que a mudança é coerente (taxa caiu ↔ preço subiu,
+  sem pagamento de cupom no meio); então apague o antigo com `ProductRepository.delete` (com o app
+  parado, ou `DELETE /api/products/{id}`) e diga ao usuário. Se algo não bater, pergunte antes.
 
 ## Mudanças no pipeline
 
