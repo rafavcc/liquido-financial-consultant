@@ -76,6 +76,18 @@ A cada leitura o Liquido pergunta ao Strata qual modelo está carregado. Com mod
 
 Para medir a qualidade da leitura contra o modelo real (nunca grava no banco), coloque prints e `<nome>.esperado.json` (uma RawExtraction transcrita à mão, como em `backend/tests/fixtures/imports/`) em `backend/calibration/prints/` e rode `cd backend && uv run python -m app.imports.eval`. As respostas brutas vão para `backend/calibration/respostas/`.
 
+Para comparar Strata e Unsloth nos mesmos prints (um de cada vez, porque dividem a GPU):
+
+```
+cd backend
+uv run python -m app.imports.eval --servidor strata    # com o Strata aberto e o modelo carregado
+# feche o Strata
+uv run python -m app.imports.eval --servidor unsloth   # recusa enquanto o Strata ocupa a placa
+uv run python -m app.imports.eval --comparar           # acertos por print e por campo, tempo total e mediana
+```
+
+As variáveis do `liquido.env` precisam estar no ambiente (`set -a; . ~/.config/liquido/liquido.env; set +a`). Print que dá erro conta como erro em todos os campos do gabarito.
+
 ## Adicionar à tela de início do iPhone
 
 1. No iPhone, conectado ao Tailscale, abra o endereço do Liquido no **Safari**.
