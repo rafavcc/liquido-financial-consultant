@@ -125,3 +125,12 @@ cd frontend && npx playwright test --trace off     # testes de ponta a ponta (of
 Os testes de ponta a ponta precisam do build feito antes (`npm run build`) e usam um banco temporário, nunca o seu `liquido.db`. Para desenvolver sem internet, aponte `LIQUIDO_MARKET_FIXTURES=backend/tests/fixtures/market` ao subir o backend.
 
 Variáveis de ambiente do backend: `LIQUIDO_DB` (arquivo do banco), `LIQUIDO_STATIC_DIR` (pasta da interface gerada, padrão `frontend/dist`) e `LIQUIDO_MARKET_FIXTURES` (usa dados de mercado de arquivo em vez da internet).
+
+## Aba FGC (com o Bruto)
+
+A aba **FGC** mostra quanto você tem em cada conglomerado financeiro, contra o limite do FGC (R$ 250 mil por CPF por
+conglomerado, nas Configurações). Os saldos e a base de conglomerados (IF.data do Banco Central) vêm do **Bruto**
+(`~/dev/bruto`), que precisa estar rodando na mesma máquina. Endereço: `BRUTO_BASE_URL` no `liquido.env`
+(padrão `http://127.0.0.1:8611`). Na aba você vincula cada emissor à instituição do Banco Central e junta grupos que o
+BC separa (ex.: Original e PicPay). No Comparador, ofertas de CDB/LCI/LCA avisam quando estourariam o limite do grupo
+do emissor. LCD fica de fora. Design: `docs/superpowers/specs/2026-12-07-fgc-conglomerados-design.md`.

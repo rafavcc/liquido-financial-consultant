@@ -5,6 +5,7 @@ CRA, Tesouro Direto, Fundos RF) pelo **valor líquido na data alvo** informada p
 
 - Design (fonte da verdade do "o quê"): `docs/superpowers/specs/2026-11-19-comparador-renda-fixa-design.md`
 - Plano (fonte da verdade do "como", tarefa a tarefa): `docs/superpowers/plans/2026-11-19-comparador-renda-fixa.md`
+- FGC por conglomerado (aba FGC, alertas nas ofertas; dados do Bruto em `:8611`): `docs/superpowers/specs/2026-12-07-fgc-conglomerados-design.md`
 
 Leia os dois antes de alterar qualquer coisa. Se o código e o design divergirem, pare e pergunte.
 
