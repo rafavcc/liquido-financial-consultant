@@ -1,0 +1,4 @@
+{
+  "Banco Original": {"linked": true, "cod_inst": "92894922", "institution": "BANCO ORIGINAL S.A.", "key": "MERGE:1", "label": "J&F", "total": "238400.00", "as_of": "2026-12-05"},
+  "Banco Pan": {"linked": true, "cod_inst": "59285411", "institution": "BANCO PAN S.A.", "key": "C0080336", "label": "BANCO BTG PACTUAL S.A.", "total": "80000.00", "as_of": "2026-11-30"}
+}

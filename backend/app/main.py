@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from app.api import format_errors, imports, market, products, radar, settings, simulate
+from app.data.bruto import BrutoApi
 from app.data.market import MarketFetchers
 from app.deps import build_container
 from app.imports.worker import ImportWorker
@@ -22,8 +23,9 @@ def create_app(
     fetchers: MarketFetchers | None = None,
     static_dir: Path | None = None,
     today_fn: Callable[[], date] = date.today,
+    bruto: BrutoApi | None = None,
 ) -> FastAPI:
-    container = build_container(db_path, fetchers, static_dir, today_fn)
+    container = build_container(db_path, fetchers, static_dir, today_fn, bruto)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
