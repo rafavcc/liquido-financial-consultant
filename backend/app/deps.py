@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import Request
 
 from app.data import db
+from app.data.bruto import BrutoApi, bruto_from_env
 from app.data.radar import FixtureRadarFetchers, HttpRadarFetchers, RadarFetchers, RadarService
 from app.data.radar_repo import RadarRepository
 from app.data.market import FixtureFetchers, HttpFetchers, MarketFetchers, MarketService, MarketSnapshot
@@ -18,7 +19,7 @@ from app.domain.indexes import IndexPath
 from app.domain.products.base import ProductData, SimContext
 from app.domain.settings import Settings
 from app.data.imports_repo import ImportRepository, PrintStore
-from app.imports.llm import FakeLlmClient, LlmClient, LlmConfig, OpenAICompatClient
+from app.imports.llm import FakeLlmClient, LlmClient, client_from_env
 from app.imports.service import ImportService
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -39,9 +40,9 @@ class Container:
     imports: ImportService | None = None
     import_wake: threading.Event = field(default_factory=threading.Event)
     llm: LlmClient | None = None
-    llm_model: str | None = None
     radar: RadarService | None = None
     radar_today_fn: Callable[[], date] | None = None
+    bruto: BrutoApi | None = None
 
     def snapshot(self, force: bool = False) -> tuple[Settings, MarketSnapshot]:
         with self.snapshot_lock:
@@ -99,6 +100,7 @@ def build_container(
     fetchers: MarketFetchers | None,
     static_dir: Path | None,
     today_fn: Callable[[], date],
+    bruto: BrutoApi | None = None,
 ) -> Container:
     db_path = db_path or Path(os.environ.get("LIQUIDO_DB", BACKEND_DIR / "data" / "liquido.db"))
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -120,14 +122,13 @@ def build_container(
     cache = LockedMarketCache(MarketCacheRepository(conn), lock)
     market = MarketService(cache, fetchers, lambda: datetime.now(UTC))
     llm: LlmClient | None = None
-    llm_model: str | None = None
     llm_fixtures = os.environ.get("LIQUIDO_LLM_FIXTURES")
     if llm_fixtures:
-        llm, llm_model = FakeLlmClient(Path(llm_fixtures)), "fixtures"
-    elif (cfg := LlmConfig.from_env()) is not None:
+        llm = FakeLlmClient(Path(llm_fixtures))
+    else:
         import httpx
 
-        llm, llm_model = OpenAICompatClient(cfg, httpx.Client()), cfg.model
+        llm = client_from_env(httpx.Client())  # Strata preferido, Unsloth reserva
     service = ImportService(
         products, settings, ImportRepository(conn), PrintStore(db_path.parent / "prints", conn),
         llm, lock, today_fn, lambda: datetime.now(UTC),
@@ -136,10 +137,17 @@ def build_container(
         service.requeue_reading()
     return Container(
         products, settings, market, today_fn, static_dir, lock=lock,
-        imports=service, llm=llm, llm_model=llm_model,
+        imports=service, llm=llm,
         radar=RadarService(RadarRepository(conn), _radar_fetchers(), get_calendar(), lambda: datetime.now(UTC), lock),
         radar_today_fn=_radar_today_fn(today_fn),
+        bruto=bruto if bruto is not None else _bruto_from_env(),
     )
+
+
+def _bruto_from_env() -> BrutoApi | None:
+    import httpx
+
+    return bruto_from_env(httpx.Client())
 
 
 def _radar_fetchers() -> RadarFetchers:

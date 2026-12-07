@@ -1,0 +1,27 @@
+{
+  "groups": [
+    {"key": "MERGE:1", "label": "J&F", "institutions": ["BANCO ORIGINAL S.A.", "PICPAY BANK - BANCO MÚLTIPLO S.A"], "linked": true, "inactive": false, "in_latest": true,
+     "total": "238400.00", "limit": "250000", "pct_of_limit": 95.36, "uncovered": "0", "status": "warning",
+     "positions": [
+       {"id": 1, "name": "CDB Original 107% CDI", "institution": "xp", "issuer": "Banco Original S.A.", "value": "120100.00", "reference_date": "2026-11-30"},
+       {"id": 2, "name": "CDB PicPay 102% CDI", "institution": "picpay", "issuer": "PicPay Bank", "value": "118300.00", "reference_date": "2026-12-05"}]},
+    {"key": "NAME:banco gama", "label": "Banco Gama S.A.", "institutions": [], "linked": false, "inactive": false, "in_latest": true,
+     "total": "50000.00", "limit": "250000", "pct_of_limit": 20.0, "uncovered": "0", "status": "ok",
+     "positions": [{"id": 3, "name": "CDB Gama 125% CDI", "institution": "btg", "issuer": "Banco Gama S.A.", "value": "50000.00", "reference_date": "2026-11-30"}]},
+    {"key": "C0080336", "label": "BANCO BTG PACTUAL S.A.", "institutions": ["BANCO BTG PACTUAL S.A.", "BANCO PAN S.A."], "linked": true, "inactive": false, "in_latest": true,
+     "total": "80000.00", "limit": "250000", "pct_of_limit": 32.0, "uncovered": "0", "status": "ok",
+     "positions": [{"id": 4, "name": "LCA Pan 94% CDI", "institution": "btg", "issuer": "Banco Pan S.A.", "value": "80000.00", "reference_date": "2026-11-30"}]}
+  ],
+  "covered_total": "368400.00",
+  "protected_total": "368400.00",
+  "unprotected_in_covered_products": "0.00",
+  "limit_4_years": "1000000",
+  "exceeds_4_year_cap": false,
+  "unlinked": [
+    {"name": "Banco Gama S.A.", "total": "50000.00",
+     "positions": [{"id": 3, "name": "CDB Gama 125% CDI", "institution": "btg", "issuer": "Banco Gama S.A.", "value": "50000.00", "reference_date": "2026-11-30"}],
+     "suggestions": [{"cod_inst": "11111111", "name": "BANCO GAMA S.A.", "segment": "Banco Múltiplo", "active": true, "data_base": "202606"}]}
+  ],
+  "base": {"data_base": "2026-06", "checked_at": "2026-12-07T12:00:00+00:00", "error": null, "stale": false},
+  "merges": [{"id": 1, "label": "J&F", "members": ["C0080903", "C0088022"]}]
+}

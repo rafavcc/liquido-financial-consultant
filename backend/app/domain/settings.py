@@ -55,6 +55,7 @@ class Settings(BaseModel):
     manual_ipca_by_year: dict[int, Decimal] = Field(default_factory=dict)
     market_cache_ttl_hours: int = 6
     fgc_limite: Decimal = D("250000")
+    fgc_aviso_pct: Decimal = D("0.80")  # aba FGC: grupo com 80% do limite ou mais fica em aviso
     prazo_min_meses_lci: int = 6
     prazo_min_meses_lci_ipca: int = 36
     prazo_min_meses_lca: int = 6

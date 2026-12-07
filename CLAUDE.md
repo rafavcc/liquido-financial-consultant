@@ -5,6 +5,7 @@ CRA, Tesouro Direto, Fundos RF) pelo **valor líquido na data alvo** informada p
 
 - Design (fonte da verdade do "o quê"): `docs/superpowers/specs/2026-11-19-comparador-renda-fixa-design.md`
 - Plano (fonte da verdade do "como", tarefa a tarefa): `docs/superpowers/plans/2026-11-19-comparador-renda-fixa.md`
+- FGC por conglomerado (aba FGC, alertas nas ofertas; dados do Bruto em `:8611`): `docs/superpowers/specs/2026-12-07-fgc-conglomerados-design.md`
 
 Leia os dois antes de alterar qualquer coisa. Se o código e o design divergirem, pare e pergunte.
 
@@ -40,8 +41,16 @@ cd frontend && npx playwright test --trace off     # e2e (offline, com fixtures)
 7. **TDD**: escreva o teste, veja falhar, implemente, veja passar, commit.
 8. Valor que depende de projeção **sempre** carrega o alerta `PROJECAO`. Estimativa de saída antecipada
    do Tesouro **sempre** carrega `ESTIMATIVA_MERCADO`.
-9. **Um único modelo carregado no Unsloth, sempre.** O servidor de modelos (Unsloth Studio, em
-   `LLM_BASE_URL`) roda na máquina do usuário; dois modelos ao mesmo tempo já derrubaram o Windows.
+9. **Um único modelo na GPU, sempre — somando Strata e Unsloth.** Os servidores de modelos rodam na
+   máquina do usuário e dividem a RX 9060 XT; dois modelos ao mesmo tempo já derrubaram o Windows.
+   - **Strata é o preferido** (decisão do usuário, 2026-12-07; spec `2026-12-07-strata-design.md`):
+     `STRATA_BASE_URL` (`http://192.168.0.33:8081/v1`) + `STRATA_API_KEY`; usa o modelo que estiver
+     carregado (hoje `inkling-2-mini-sq-15`, com visão). Pedido sem `response_format` e com
+     `reasoning_effort: "none"`. Gargalo: o leitor de imagem do Strata roda na CPU (imagem nova > 7 min) e
+     não para quando o pedido é cancelado; log por pedido em
+     `%LOCALAPPDATA%\Strata\runtime\launch-<preset>.server.log`. O Unsloth (`LLM_BASE_URL`) só é chamado quando o Strata
+     recusa a conexão ou não tem modelo carregado; Strata lento, com erro ou recusando a chave → erro,
+     **nunca** Unsloth. Ninguém chama `/load`/`/unload` do Strata.
    - Ninguém (código, script ou agente) chama `/load`, `/unload` ou qualquer rota que mude configuração
      do Studio (`multi-model`, `openai-auto-switch`, `model-memory`, `vram-budget`...). Só leitura.
    - A troca automática do Studio (auto-switch, com multi-model desligado) é aceita: ela descarrega o

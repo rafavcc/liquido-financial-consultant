@@ -57,6 +57,7 @@ def test_main_aborts_whole_run_on_multi_model(tmp_path, monkeypatch, capsys):
 
     for n in ("a.png", "b.png"):
         (tmp_path / n).write_bytes(b"\x89PNG\r\n\x1a\n" + n.encode())
+    monkeypatch.delenv("STRATA_BASE_URL", raising=False)
     monkeypatch.setenv("LLM_BASE_URL", "http://llm/v1")
     monkeypatch.setenv("CASA_LLM_MODEL", "unsloth/Qwen3.5-9B-GGUF")
     seen = []
@@ -96,3 +97,138 @@ def test_main_refuses_while_import_queue_is_busy(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ev, "BACKEND_DIR", tmp_path)
     assert ev.main([str(tmp_path)]) == 1
     assert "worker" in capsys.readouterr().out
+
+
+# --- comparação Strata x Unsloth (--servidor / --comparar) ---
+
+OK_RAW = '{"plataforma": "BTG", "ofertas": []}'
+
+
+def _servers(monkeypatch, tmp_path, strata):
+    """Strata em http://strata, Unsloth em http://unsloth; devolve a lista de chamadas (host, método)."""
+    import httpx
+
+    from app.imports import eval as ev
+
+    calls = []
+
+    def handler(r):
+        calls.append((r.url.host, r.method))
+        if r.url.host == "strata":
+            return strata(r)
+        if r.url.path == "/api/settings/multi-model":
+            return httpx.Response(200, json={"enabled": False, "mode": "off"})
+        if r.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(200, json={"choices": [{"message": {"content": OK_RAW}}]})
+
+    real = httpx.Client
+    monkeypatch.setattr(ev.httpx, "Client", lambda *a, **k: real(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(ev, "BACKEND_DIR", tmp_path)
+    monkeypatch.setenv("LIQUIDO_DB", str(tmp_path / "nao-existe.db"))
+    monkeypatch.setenv("STRATA_BASE_URL", "http://strata/v1")
+    monkeypatch.setenv("LLM_BASE_URL", "http://unsloth/v1")
+    monkeypatch.setenv("CASA_LLM_MODEL", "unsloth/gemma-4-26B-A4B-it-GGUF")
+    (tmp_path / "prints").mkdir()
+    (tmp_path / "prints" / "a.png").write_bytes(b"\x89PNG\r\n\x1a\na")
+    return ev, calls
+
+
+def _strata_loaded(r):
+    import httpx
+
+    if r.url.path.endswith("/models"):
+        return httpx.Response(200, json={"data": [{"id": "inkling-2-mini-sq-15", "status": {"value": "loaded"}}]})
+    return httpx.Response(200, json={"choices": [{"message": {"content": OK_RAW}}]})
+
+
+def _strata_down(r):
+    import httpx
+
+    raise httpx.ConnectError("refused")
+
+
+def test_servidor_strata_runs_and_saves_results(tmp_path, monkeypatch, capsys):
+    import json
+
+    ev, calls = _servers(monkeypatch, tmp_path, _strata_loaded)
+    assert ev.main([str(tmp_path / "prints"), "--servidor", "strata"]) == 0
+    assert ("unsloth", "POST") not in calls and ("strata", "POST") in calls
+    res = json.loads((tmp_path / "calibration" / "resultados" / "strata.json").read_text())
+    assert res["servidor"] == "strata" and res["modelo"] == "strata:inkling-2-mini-sq-15"
+    [p] = res["prints"]
+    assert p["nome"] == "a.png" and p["erro"] is None and p["segundos"] >= 0 and p["ofertas"] == 0
+    assert (tmp_path / "calibration" / "respostas" / "strata" / "a.json").is_file()
+
+
+def test_servidor_unsloth_refuses_while_strata_holds_the_gpu(tmp_path, monkeypatch, capsys):
+    ev, calls = _servers(monkeypatch, tmp_path, _strata_loaded)
+    assert ev.main([str(tmp_path / "prints"), "--servidor", "unsloth"]) == 1
+    assert not any(m == "POST" for _, m in calls) and not any(h == "unsloth" for h, _ in calls)
+    assert "Strata" in capsys.readouterr().out
+
+
+def test_servidor_unsloth_runs_when_strata_is_off(tmp_path, monkeypatch):
+    import json
+
+    ev, calls = _servers(monkeypatch, tmp_path, _strata_down)
+    assert ev.main([str(tmp_path / "prints"), "--servidor", "unsloth"]) == 0
+    assert ("unsloth", "POST") in calls
+    res = json.loads((tmp_path / "calibration" / "resultados" / "unsloth.json").read_text())
+    assert res["modelo"] == "unsloth/gemma-4-26B-A4B-it-GGUF"
+
+
+def test_servidor_strata_refuses_when_strata_is_off(tmp_path, monkeypatch, capsys):
+    ev, calls = _servers(monkeypatch, tmp_path, _strata_down)
+    assert ev.main([str(tmp_path / "prints"), "--servidor", "strata"]) == 1
+    assert not any(m == "POST" for _, m in calls)
+
+
+def _result(servidor, modelo, prints):
+    return {"servidor": servidor, "modelo": modelo, "data": "2026-12-07", "prints": prints}
+
+
+def _p(nome, segundos, acertos, total, erro=None):
+    campos = {f: [0, 0] for f in ("tipo", "emissor", "taxa", "vencimento", "minimo")}
+    campos["taxa"] = [acertos, total]
+    return {"nome": nome, "segundos": segundos, "ofertas": 1, "interpretadas": 1, "campos": campos, "erro": erro}
+
+
+def test_comparison_table_side_by_side():
+    from app.imports.eval import comparison_table
+
+    a = _result("strata", "strata:inkling", [_p("x.png", 80.0, 9, 9), _p("y.png", 100.0, 4, 5)])
+    b = _result("unsloth", "unsloth/gemma", [_p("x.png", 300.0, 8, 9), _p("z.png", 10.0, 0, 0, erro="timeout")])
+    out = comparison_table(a, b)
+    assert "strata:inkling" in out and "unsloth/gemma" in out
+    assert "x.png" in out and "y.png" in out and "z.png" in out
+    assert "13/14" in out and "8/9" in out  # totais com gabarito
+    assert "timeout" in out
+    lines = {l.split()[0]: l for l in out.splitlines() if l.strip()}
+    assert "taxa" in lines and "93%" in lines["taxa"] and "89%" in lines["taxa"]
+
+
+def test_comparar_needs_both_results(tmp_path, monkeypatch, capsys):
+    from app.imports import eval as ev
+
+    monkeypatch.setattr(ev, "BACKEND_DIR", tmp_path)
+    assert ev.main(["--comparar"]) == 1
+    assert "--servidor" in capsys.readouterr().out
+
+
+def test_errored_print_counts_its_expected_fields_as_misses(tmp_path, monkeypatch):
+    import json
+
+    import httpx
+
+    def strata(r):
+        if r.url.path.endswith("/models"):
+            return _strata_loaded(r)
+        return httpx.Response(500)
+
+    ev, _ = _servers(monkeypatch, tmp_path, strata)
+    (tmp_path / "prints" / "a.esperado.json").write_text(json.dumps(
+        [{"tipo": "CDB", "emissor": "X", "taxa": "0.11", "vencimento": "2028-01-01", "valor_minimo": "1000"}]))
+    assert ev.main([str(tmp_path / "prints"), "--servidor", "strata"]) == 0
+    [p] = json.loads((tmp_path / "calibration" / "resultados" / "strata.json").read_text())["prints"]
+    assert p["erro"] and p["campos"]["taxa"] == [0, 1]

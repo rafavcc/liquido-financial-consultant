@@ -12,7 +12,7 @@ from app.imports.service import MAX_BYTES, ImportService, UploadedFile
 
 router = APIRouter()
 
-_NAO_CONFIGURADA = "Importação não configurada (defina LLM_BASE_URL e CASA_LLM_MODEL)"
+_NAO_CONFIGURADA = "Importação não configurada (defina STRATA_BASE_URL ou LLM_BASE_URL e CASA_LLM_MODEL)"
 
 
 class ImportItemView(BaseModel):
@@ -81,10 +81,10 @@ def status(c: Container = Depends(get_container)) -> ImportStatus:
         return ImportStatus(configurado=False, alcancavel=None, modelo=None)
     lido = c.llm.status()
     if lido is None:  # uma leitura está em andamento: o servidor responde e não se faz outra chamada
-        return ImportStatus(configurado=True, alcancavel=True, modelo=c.llm_model)
+        return ImportStatus(configurado=True, alcancavel=True, modelo=c.llm.model_name())
     alcancavel, multi = lido
     aviso = MULTI_MODEL_AVISO if multi is True else None
-    return ImportStatus(configurado=True, alcancavel=alcancavel, modelo=c.llm_model, aviso=aviso)
+    return ImportStatus(configurado=True, alcancavel=alcancavel, modelo=c.llm.model_name(), aviso=aviso)
 
 
 @router.post("/imports", status_code=201)

@@ -14,6 +14,8 @@ from app.domain.simulation import (
     simulate_sem_data,
 )
 from app.domain.sources import ManualSource, TesouroSource
+from app.domain.fgc import apply_fgc_exposure, emissores_fgc
+from app.api.fgc import resolver_exposicao
 
 router = APIRouter()
 
@@ -62,6 +64,8 @@ def simulate(body: SimulationRequest, c: Container = Depends(get_container)) -> 
             data_alvo = anos_a_frente(hoje, anos, ctx.cal)
         assert data_alvo is not None
         ate, depois, indisp = simulate_all(products, body.valor, data_alvo, ctx)
+    if c.bruto is not None and (nomes := emissores_fgc(ate + depois)):
+        apply_fgc_exposure(ate + depois, resolver_exposicao(c.bruto, nomes), settings)
     return SimulationResponse(
         horizonte=body.horizonte,
         data_alvo=data_alvo,

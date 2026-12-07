@@ -1,4 +1,4 @@
-import type { Horizonte, ImportBatchView, ImportCreated, ImportFailureView, ImportItemView, ImportacaoPrecos, ImportStatus, MarketSummary, ProductData, ProductView, RadarView, Settings, SimulationResponse, TituloDetalhe } from "./types";
+import type { FgcBase, FgcSugestao, FgcView, Horizonte, ImportBatchView, ImportCreated, ImportFailureView, ImportItemView, ImportacaoPrecos, ImportStatus, MarketSummary, ProductData, ProductView, RadarView, Settings, SimulationResponse, TituloDetalhe } from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, public messages: string[]) {
@@ -55,6 +55,13 @@ export const api = {
   market: () => request<MarketSummary>("GET", "/market"),
   refreshMarket: () => request<MarketSummary>("POST", "/market/refresh"),
   radar: () => request<RadarView>("GET", "/radar"),
+  fgc: () => request<FgcView>("GET", "/fgc"),
+  fgcVincular: (nome: string, cod_inst: string) => request<unknown>("POST", "/fgc/vinculos", { nome, cod_inst }),
+  fgcDesvincular: (nome: string) => request<void>("DELETE", `/fgc/vinculos?nome=${encodeURIComponent(nome)}`),
+  fgcJuntar: (rotulo: string, membros: string[]) => request<unknown>("POST", "/fgc/juncoes", { rotulo, membros }),
+  fgcSeparar: (id: number) => request<void>("DELETE", `/fgc/juncoes/${id}`),
+  fgcInstituicoes: (q: string) => request<FgcSugestao[]>("GET", `/fgc/instituicoes?q=${encodeURIComponent(q)}`),
+  fgcAtualizarBase: () => request<{ gravada: string | null; base: FgcBase }>("POST", "/fgc/atualizar-base"),
   radarTitulo: (codigo: string) => request<TituloDetalhe>("GET", `/radar/titulos/${encodeURIComponent(codigo)}`),
   atualizarRadar: () => request<RadarView>("POST", "/radar/atualizar"),
   enviarPrecos: (arquivo: File) => {

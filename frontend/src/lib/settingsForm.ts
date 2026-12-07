@@ -63,6 +63,7 @@ export interface SettingsForm {
   rows: ManualRow[];
   ttl: string;
   fgc: string;
+  fgcAviso: string;
   prazos: PrazosForm;
   ofertaAlerta: string;
   ofertaExpira: string;
@@ -91,6 +92,7 @@ export function toForm(s: Settings): SettingsForm {
     })),
     ttl: String(s.market_cache_ttl_hours),
     fgc: decimalToBRLInput(s.fgc_limite),
+    fgcAviso: fractionToPercent(s.fgc_aviso_pct),
     prazos: Object.fromEntries(PRAZOS.map((p) => [p.key, String(s[p.field])])) as PrazosForm,
     ofertaAlerta: String(s.oferta_alerta_dias),
     ofertaExpira: String(s.oferta_expira_dias),
@@ -164,6 +166,8 @@ export function buildSettings(f: SettingsForm, orig: Settings): BuildResult {
   if (isencao === null) fail("tesouro_selic_isencao_custodia");
   const fgc = money(f.fgc, orig.fgc_limite);
   if (fgc === null) fail("fgc_limite");
+  const fgcAviso = pct(f.fgcAviso, orig.fgc_aviso_pct);
+  if (fgcAviso === null || Number(fgcAviso) <= 0 || Number(fgcAviso) > 1) fail("fgc_aviso_pct", "Informe um percentual entre 0 e 100");
   const ttl = integer(f.ttl);
   if (ttl === null || ttl < 1) fail("market_cache_ttl_hours", "Informe um número de horas inteiro, a partir de 1");
 
@@ -235,6 +239,7 @@ export function buildSettings(f: SettingsForm, orig: Settings): BuildResult {
     manual_ipca_by_year: rowsOk ? ipcaMap : orig.manual_ipca_by_year,
     market_cache_ttl_hours: ttl ?? 0,
     fgc_limite: fgc ?? "",
+    fgc_aviso_pct: fgcAviso ?? "",
     ...prazos,
     oferta_alerta_dias: alerta ?? 0,
     oferta_expira_dias: expira ?? 0,
@@ -276,6 +281,7 @@ export function fieldLabel(path: string): string {
     case "manual_ipca_by_year": return idx ? `IPCA manual de ${idx}` : "IPCA manual";
     case "market_cache_ttl_hours": return "Validade dos dados em cache";
     case "fgc_limite": return "Limite do FGC";
+    case "fgc_aviso_pct": return "Aviso de proximidade do limite do FGC";
     case "prazo_min_meses_lci": return "Prazo mínimo da LCI";
     case "prazo_min_meses_lci_ipca": return "Prazo mínimo da LCI IPCA+";
     case "prazo_min_meses_lca": return "Prazo mínimo da LCA";
@@ -299,7 +305,7 @@ export function fieldGroup(path: string): GrupoId | null {
   if (["custodia_b3_aa", "tesouro_selic_isencao_custodia"].includes(head)) return "custos";
   if (["projection_mode", "manual_selic_by_year", "manual_ipca_by_year", "spread_cdi_selic"].includes(head)) return "projecoes";
   if (head === "market_cache_ttl_hours") return "dados";
-  if (head === "fgc_limite") return "alertas";
+  if (head === "fgc_limite" || head === "fgc_aviso_pct") return "alertas";
   if (head.startsWith("prazo_min_meses_")) return "prazos";
   if (head === "oferta_alerta_dias" || head === "oferta_expira_dias") return "ofertas";
   if (head.startsWith("radar_")) return "radar";

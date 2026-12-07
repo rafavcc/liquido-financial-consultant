@@ -1,5 +1,7 @@
 .venv
 .superpowers/
+.env
+*.env
 
 backend/.venv/
 backend/data/
@@ -14,3 +16,4 @@ frontend/playwright-report/
 # prints reais de calibração: ficam só na máquina local
 backend/calibration/prints/
 backend/calibration/respostas/
+backend/calibration/resultados/

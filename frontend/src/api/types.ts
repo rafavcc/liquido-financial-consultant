@@ -14,7 +14,8 @@ export type Section = "VENCE_ATE_DATA" | "VENCE_DEPOIS" | "INDISPONIVEL";
 export type AlertCode =
   | "PROJECAO" | "FGC_LIMITE" | "SEM_FGC" | "ESTIMATIVA_MERCADO" | "FUNDO_SEM_GARANTIA"
   | "PARADO" | "EXEMPLO" | "MODELO_SIMPLIFICADO" | "ABAIXO_MINIMO" | "NAO_RESGATAVEL"
-  | "SEM_DADOS_MERCADO" | "RESGATE_DN" | "ERRO_CALCULO" | "VENCIDO" | "OFERTA_ANTIGA" | "IMPORTADO_IA";
+  | "SEM_DADOS_MERCADO" | "RESGATE_DN" | "ERRO_CALCULO" | "VENCIDO" | "OFERTA_ANTIGA" | "IMPORTADO_IA"
+  | "FGC_CONGLOMERADO" | "FGC_SEM_VINCULO" | "FGC_INDISPONIVEL";
 
 export interface ProductData {
   id: string;
@@ -132,6 +133,7 @@ export interface Settings {
   manual_ipca_by_year: Record<string, Decimal>;
   market_cache_ttl_hours: number;
   fgc_limite: Decimal;
+  fgc_aviso_pct: Decimal;
   prazo_min_meses_lci: number;
   prazo_min_meses_lci_ipca: number;
   prazo_min_meses_lca: number;
@@ -288,4 +290,21 @@ export interface ImportacaoPrecos {
   datas: string[];
   novas: string[];
   titulos: number;
+}
+
+// ---------- FGC por conglomerado (dados do Bruto) ----------
+export interface FgcSugestao { cod_inst: string; nome: string; segmento: string | null; ativa: boolean; data_base: string | null }
+export interface FgcPosicao { nome: string; instituicao: string; valor: Decimal; data: string }
+export interface FgcGrupo {
+  chave: string; rotulo: string; instituicoes: string[]; vinculado: boolean; inativo: boolean;
+  total: Decimal; pct_limite: Decimal; folga: Decimal; status: "ok" | "aviso" | "acima"; posicoes: FgcPosicao[];
+  emissores: string[];
+}
+export interface FgcSemVinculo { nome: string; origem: "bruto" | "liquido"; total: Decimal; produtos: string[]; sugestoes: FgcSugestao[] }
+export interface FgcBase { data_base: string | null; verificado_em: string | null; erro: string | null; desatualizada: boolean }
+export interface FgcView {
+  disponivel: boolean; motivo: string | null; limite: Decimal; aviso_pct: Decimal;
+  grupos: FgcGrupo[]; sem_vinculo: FgcSemVinculo[];
+  totais: { coberto: Decimal; protegido: Decimal; teto_4_anos: Decimal; excede_teto: boolean } | null;
+  base: FgcBase | null; juncoes: { id: number; rotulo: string; membros: string[] }[];
 }

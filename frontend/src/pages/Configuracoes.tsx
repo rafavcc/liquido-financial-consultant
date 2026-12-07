@@ -488,8 +488,12 @@ export function Configuracoes() {
 
       <Group id="alertas" title="Alertas" localInvalid={localIn("alertas")} errors={server}
         help="Avisos mostrados nos cartões dos produtos.">
-        <Box label="Limite do FGC por instituição (R$)" suffix="R$" inputMode="numeric" value={form.fgc} error={err("fgc_limite")} onChange={(v) => edit({ fgc: v })}
-          className="sm:max-w-xs" hint="Você é avisado quando o valor aplicado em um emissor passa deste limite de proteção do FGC." />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Box label="Limite do FGC por conglomerado (R$)" suffix="R$" inputMode="numeric" value={form.fgc} error={err("fgc_limite")} onChange={(v) => edit({ fgc: v })}
+            hint="Limite de proteção do FGC por CPF em cada conglomerado. Usado na aba FGC e nos alertas das ofertas." />
+          <Box label="Aviso de proximidade do limite do FGC (%)" suffix="%" inputMode="decimal" value={form.fgcAviso} error={err("fgc_aviso_pct")} onChange={(v) => edit({ fgcAviso: v })}
+            hint="Na aba FGC, o grupo fica em aviso a partir deste percentual do limite." />
+        </div>
       </Group>
 
       <Group id="prazos" title="Prazos mínimos" localInvalid={localIn("prazos")} errors={server}

@@ -58,7 +58,10 @@ Os prints enviados na importação ficam em `backend/data/prints/`; inclua essa 
 A página **Importar** lê prints de ofertas (XP, BTG, Nubank) com um modelo de visão e cadastra os produtos. Para ativar, preencha `/etc/liquido/liquido.env` (criado pelo `install.sh`, modo 600) e reinicie o serviço:
 
 ```
-# API compatível com OpenAI
+# Strata (preferido): usa o modelo que estiver carregado nele
+STRATA_BASE_URL=http://servidor-strata:8081/v1
+STRATA_API_KEY=
+# Unsloth Studio (reserva, só quando o Strata está desligado ou sem modelo): API compatível com OpenAI
 LLM_BASE_URL=http://servidor-llm:porta/v1
 # nome do modelo: Gemma 4 (o mesmo do bruto); quant até ~14 GB com o mmproj, ver CLAUDE.md regra 9
 CASA_LLM_MODEL=unsloth/gemma-4-26B-A4B-it-GGUF
@@ -67,9 +70,23 @@ LLM_API_KEY=
 LLM_TIMEOUT_S=300
 ```
 
-`sudo systemctl restart liquido`. Sem `LLM_BASE_URL` e `CASA_LLM_MODEL` a importação aparece como não configurada. O servidor de modelos troca o modelo carregado sozinho (auto-switch) quando recebe o pedido; a primeira leitura depois de um tempo parado pode demorar, e se o servidor estiver fora do ar o item tenta 3 vezes e fica com erro, com a opção "Tentar de novo".
+`sudo systemctl restart liquido`. Sem `STRATA_BASE_URL` e sem `LLM_BASE_URL` + `CASA_LLM_MODEL` a importação aparece como não configurada.
+
+A cada leitura o Liquido pergunta ao Strata qual modelo está carregado. Com modelo carregado, lê pelo Strata. O Unsloth só é usado quando o Strata recusa a conexão ou está sem modelo, porque os dois dividem a mesma placa de vídeo: se o Strata responde devagar ou com erro, o item fica com erro e o Unsloth não é chamado. A página Importar mostra qual foi escolhido (`strata:<modelo>` ou o modelo do Unsloth). Uma leitura de print no Strata leva da ordem de 1,5 min (ele lê a imagem na CPU). O servidor de modelos troca o modelo carregado sozinho (auto-switch) quando recebe o pedido; a primeira leitura depois de um tempo parado pode demorar, e se o servidor estiver fora do ar o item tenta 3 vezes e fica com erro, com a opção "Tentar de novo".
 
 Para medir a qualidade da leitura contra o modelo real (nunca grava no banco), coloque prints e `<nome>.esperado.json` (uma RawExtraction transcrita à mão, como em `backend/tests/fixtures/imports/`) em `backend/calibration/prints/` e rode `cd backend && uv run python -m app.imports.eval`. As respostas brutas vão para `backend/calibration/respostas/`.
+
+Para comparar Strata e Unsloth nos mesmos prints (um de cada vez, porque dividem a GPU):
+
+```
+cd backend
+uv run python -m app.imports.eval --servidor strata    # com o Strata aberto e o modelo carregado
+# feche o Strata
+uv run python -m app.imports.eval --servidor unsloth   # recusa enquanto o Strata ocupa a placa
+uv run python -m app.imports.eval --comparar           # acertos por print e por campo, tempo total e mediana
+```
+
+As variáveis do `liquido.env` precisam estar no ambiente (`set -a; . ~/.config/liquido/liquido.env; set +a`). Print que dá erro conta como erro em todos os campos do gabarito.
 
 ## Adicionar à tela de início do iPhone
 
@@ -108,3 +125,12 @@ cd frontend && npx playwright test --trace off     # testes de ponta a ponta (of
 Os testes de ponta a ponta precisam do build feito antes (`npm run build`) e usam um banco temporário, nunca o seu `liquido.db`. Para desenvolver sem internet, aponte `LIQUIDO_MARKET_FIXTURES=backend/tests/fixtures/market` ao subir o backend.
 
 Variáveis de ambiente do backend: `LIQUIDO_DB` (arquivo do banco), `LIQUIDO_STATIC_DIR` (pasta da interface gerada, padrão `frontend/dist`) e `LIQUIDO_MARKET_FIXTURES` (usa dados de mercado de arquivo em vez da internet).
+
+## Aba FGC (com o Bruto)
+
+A aba **FGC** mostra quanto você tem em cada conglomerado financeiro, contra o limite do FGC (R$ 250 mil por CPF por
+conglomerado, nas Configurações). Os saldos e a base de conglomerados (IF.data do Banco Central) vêm do **Bruto**
+(`~/dev/bruto`), que precisa estar rodando na mesma máquina. Endereço: `BRUTO_BASE_URL` no `liquido.env`
+(padrão `http://127.0.0.1:8611`). Na aba você vincula cada emissor à instituição do Banco Central e junta grupos que o
+BC separa (ex.: Original e PicPay). No Comparador, ofertas de CDB/LCI/LCA avisam quando estourariam o limite do grupo
+do emissor. LCD fica de fora. Design: `docs/superpowers/specs/2026-12-07-fgc-conglomerados-design.md`.

@@ -31,6 +31,8 @@ export default defineConfig({
       // Radar: arquivos reais recortados (ANBIMA, SND, CVM) e "hoje" fixo; nunca a rede
       LIQUIDO_RADAR_FIXTURES: join(process.cwd(), "..", "backend", "tests", "fixtures", "radar"),
       LIQUIDO_RADAR_HOJE: "2026-12-04",
+      // FGC: respostas gravadas do Bruto (dados fictícios); nunca o Bruto real
+      LIQUIDO_BRUTO_FIXTURES: join(process.cwd(), "..", "backend", "tests", "fixtures", "bruto"),
       // importação de prints: cliente de LLM falso (fixtures) e variáveis fictícias; nunca o servidor real
       LIQUIDO_LLM_FIXTURES: join(process.cwd(), "..", "backend", "tests", "fixtures", "imports", "e2e"),
       LLM_BASE_URL: "http://127.0.0.1:1/v1",
