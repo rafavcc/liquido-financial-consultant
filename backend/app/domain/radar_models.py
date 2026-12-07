@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -101,3 +101,14 @@ class PontoHistorico(BaseModel):
     data: date
     taxa: Decimal | None
     pct_par: Decimal | None
+
+
+class EntradaRadar(BaseModel):
+    anbima: ArquivoAnbima | None
+    anbima_anterior: ArquivoAnbima | None
+    anbima_5du: ArquivoAnbima | None
+    incentivadas: dict[str, bool] | None
+    cvm: list[CertificadoCvm]  # 3 meses mais recentes de cada tipo
+    ofertas: list[OfertaCvm]
+    precos: Any = None  # Task 10: ArquivoPrecos | None
+    precos_anterior: Any = None

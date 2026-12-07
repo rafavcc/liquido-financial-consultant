@@ -9,6 +9,8 @@ from pathlib import Path
 from fastapi import Request
 
 from app.data import db
+from app.data.radar import FixtureRadarFetchers, HttpRadarFetchers, RadarFetchers, RadarService
+from app.data.radar_repo import RadarRepository
 from app.data.market import FixtureFetchers, HttpFetchers, MarketFetchers, MarketService, MarketSnapshot
 from app.data.repositories import MarketCacheRepository, ProductRepository, SettingsRepository
 from app.domain.calendar import get_calendar
@@ -38,6 +40,8 @@ class Container:
     import_wake: threading.Event = field(default_factory=threading.Event)
     llm: LlmClient | None = None
     llm_model: str | None = None
+    radar: RadarService | None = None
+    radar_today_fn: Callable[[], date] | None = None
 
     def snapshot(self, force: bool = False) -> tuple[Settings, MarketSnapshot]:
         with self.snapshot_lock:
@@ -133,7 +137,26 @@ def build_container(
     return Container(
         products, settings, market, today_fn, static_dir, lock=lock,
         imports=service, llm=llm, llm_model=llm_model,
+        radar=RadarService(RadarRepository(conn), _radar_fetchers(), get_calendar(), lambda: datetime.now(UTC), lock),
+        radar_today_fn=_radar_today_fn(today_fn),
     )
+
+
+def _radar_fetchers() -> RadarFetchers:
+    fixtures = os.environ.get("LIQUIDO_RADAR_FIXTURES")
+    if fixtures:
+        return FixtureRadarFetchers(Path(fixtures))
+    import httpx
+
+    return HttpRadarFetchers(httpx.Client())
+
+
+def _radar_today_fn(today_fn: Callable[[], date]) -> Callable[[], date]:
+    fixo = os.environ.get("LIQUIDO_RADAR_HOJE")  # data fixa para o e2e (AAAA-MM-DD)
+    if fixo:
+        d = date.fromisoformat(fixo)
+        return lambda: d
+    return today_fn
 
 
 def get_container(request: Request) -> Container:
