@@ -217,3 +217,12 @@ def test_importar_precos_futuro(tmp_path):
     with pytest.raises(ValueError, match="futuro: 04/12/2026"):
         svc.importar_precos(PRECOS, date(2026, 12, 3))
     assert repo.dates("anbima_cri_cra", 10) == []
+
+
+
+def test_dados_debentures_usa_fixtures(tmp_path):
+    svc, _, spy, _ = _svc(tmp_path)
+    dados = svc.dados_debentures(HOJE)
+    assert dados.incentivadas["NTEN11"] is True
+    assert dados.anbima is not None and dados.anbima.data == HOJE
+    assert not any("cvm" in u for u in spy.urls)  # só SND e ANBIMA

@@ -57,7 +57,7 @@ def shot(nome: str) -> UploadedFile:
 
 
 class Env:
-    def __init__(self, tmp_path, llm="stub"):
+    def __init__(self, tmp_path, llm="stub", radar=None):
         self.conn = db.connect(tmp_path / "t.db")
         self.products = ProductRepository(self.conn)
         self.repo = ImportRepository(self.conn)
@@ -66,7 +66,7 @@ class Env:
         self.svc = ImportService(
             self.products, SettingsRepository(self.conn), self.repo, PrintStore(tmp_path / "prints", self.conn),
             self.llm if llm == "stub" else None, threading.RLock(),
-            today_fn=lambda: self.clock.now.date(), now_fn=lambda: self.clock.now,
+            today_fn=lambda: self.clock.now.date(), now_fn=lambda: self.clock.now, radar=radar,
         )
 
     def items(self, batch):
@@ -525,3 +525,92 @@ def test_resolved_failure_without_minimum_never_lowers_existing_minimum(env):
     env.svc.resolve_failure(fail.id, ok.data.model_copy(update={"valor_minimo": 0}))
     (p,) = env.products.list()
     assert p.valor_minimo == 1000
+
+
+
+# --- debêntures: conferência pelo código (spec debêntures §5.3) ------------------------------
+
+RADAR_FIX = Path(__file__).parent.parent / "fixtures" / "radar"
+
+
+class StubRadar:
+    def __init__(self):
+        from app.data.anbima_debentures import decode, parse_debentures
+        from app.data.snd import parse_incentivadas
+        from app.imports.conferencia import DadosDebentures
+
+        self.calls = 0
+        self.dados = DadosDebentures(
+            incentivadas=parse_incentivadas((RADAR_FIX / "snd.txt").read_bytes().decode("latin-1")),
+            anbima=parse_debentures(decode((RADAR_FIX / "db261204.txt").read_bytes()), date(2026, 12, 4)),
+        )
+
+    def dados_debentures(self, hoje):
+        self.calls += 1
+        return self.dados
+
+
+def _deb_extraction(codigo="AEGPA0", taxa="16,76% a.a.", selos=("Isento IR",)) -> RawExtraction:
+    return RawExtraction.model_validate({"plataforma": "BTG", "ofertas": [{
+        "tipo": "DEBENTURE", "emissor": "AEGEA", "nome_exibido": "AEGEA", "codigo": codigo,
+        "taxas": [{"rotulo": "Taxa", "texto": taxa}], "vencimento": "15/05/2029",
+        "aplicacao_minima": "R$ 1.000,00", "juros": "Semestral", "selos": list(selos),
+    }]})
+
+
+def test_debenture_divergente_vira_falha(tmp_path, monkeypatch):
+    env = Env(tmp_path, radar=StubRadar())
+    ext = _deb_extraction(codigo="AALM12", taxa="CDI + 1,60%")  # AALM12: SND N
+    monkeypatch.setattr(env.llm, "extract", lambda image, mime: ext)
+    batch, _ = env.svc.enqueue([shot("x")])
+    env.svc.process_next()
+    assert env.items(batch)[0].falhas == 1
+    (fail,) = env.repo.list_failures("ABERTA")
+    assert "Isenção divergente: print diz isenta, SND diz tributada" in fail.erros
+    assert "isento_ir" not in fail.parcial["interpretado"]
+
+
+def test_service_sem_radar_segue(env, monkeypatch):
+    monkeypatch.setattr(env.llm, "extract", lambda image, mime: _deb_extraction())
+    batch, _ = env.svc.enqueue([shot("x")])
+    env.svc.process_next()
+    assert env.items(batch)[0].criados == 1
+    (p,) = env.products.list()
+    assert p.isento_ir is True and "Importado: SND/ANBIMA indisponíveis, não conferido" in p.observacoes
+
+
+def test_radar_so_consultado_com_debenture(tmp_path):
+    radar = StubRadar()
+    env = Env(tmp_path, radar=radar)
+    env.svc.enqueue([shot("btg-app-lci-eq-cdb")])
+    env.svc.process_next()
+    assert radar.calls == 0
+
+
+def test_renovacao_atualiza_isencao(tmp_path, monkeypatch):
+    env = Env(tmp_path)  # sem radar: entra tributada pela regra do print
+    monkeypatch.setattr(env.llm, "extract", lambda image, mime: _deb_extraction(selos=()))
+    env.svc.enqueue([shot("a")])
+    env.svc.process_next()
+    assert env.products.list()[0].isento_ir is False
+
+    env2 = Env(tmp_path, radar=StubRadar())  # mesmo banco, agora com o SND (AEGPA0: S)
+    monkeypatch.setattr(env2.llm, "extract", lambda image, mime: _deb_extraction(selos=()))
+    batch, _ = env2.svc.enqueue([shot("b")])
+    env2.svc.process_next()
+    assert env2.items(batch)[0].renovados == 1
+    (p,) = env2.products.list()
+    assert p.isento_ir is True and "Isenção atualizada pelo SND em 23/11/2026" in p.observacoes
+
+
+def test_radar_quebrado_nao_trava_a_importacao(tmp_path, monkeypatch):
+    class RadarQuebrado:
+        def dados_debentures(self, hoje):
+            raise RuntimeError("banco do radar ilegível")
+
+    env = Env(tmp_path, radar=RadarQuebrado())
+    monkeypatch.setattr(env.llm, "extract", lambda image, mime: _deb_extraction())
+    batch, _ = env.svc.enqueue([shot("x")])
+    env.svc.process_next()
+    assert env.items(batch)[0].criados == 1
+    assert "Importado: SND/ANBIMA indisponíveis, não conferido" in env.products.list()[0].observacoes

@@ -126,16 +126,17 @@ def build_container(
         import httpx
 
         llm = client_from_env(httpx.Client())  # Strata preferido, Unsloth reserva
+    radar = RadarService(RadarRepository(conn), _radar_fetchers(), get_calendar(), lambda: datetime.now(UTC), lock)
     service = ImportService(
         products, settings, ImportRepository(conn), PrintStore(db_path.parent / "prints", conn),
-        llm, lock, today_fn, lambda: datetime.now(UTC),
+        llm, lock, today_fn, lambda: datetime.now(UTC), radar=radar,
     )
     if llm is not None:  # sem LLM esta instância não mexe na fila de outra
         service.requeue_reading()
     return Container(
         products, settings, market, today_fn, static_dir, lock=lock,
         imports=service, llm=llm,
-        radar=RadarService(RadarRepository(conn), _radar_fetchers(), get_calendar(), lambda: datetime.now(UTC), lock),
+        radar=radar,
         radar_today_fn=_radar_today_fn(today_fn),
     )
 

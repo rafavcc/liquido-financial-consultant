@@ -48,6 +48,8 @@ MESES_CVM = 3
 INTERVALO_MINIMO = timedelta(hours=20)
 
 
+from app.imports.conferencia import DadosDebentures  # noqa: E402
+
 class FonteNaoEncontrada(Exception):
     """A fonte respondeu 404 (arquivo ainda não publicado, feriado, ano sem dados)."""
 
@@ -118,6 +120,18 @@ class RadarService:
         finally:
             self._refresh_lock.release()
         return self.status()
+
+    def dados_debentures(self, hoje: date) -> DadosDebentures:
+        """SND e ANBIMA do dia para conferir debêntures importadas (só essas duas fontes, com o cache de sempre)."""
+        with self._refresh_lock:  # espera uma atualização em curso em vez de baixar em dobro
+            self._refresh_anbima(hoje)
+            self._refresh_fonte("snd", hoje, force=False)
+        with self._lock:
+            datas = self._repo.dates("anbima_deb", 1, ate=hoje)
+            anbima = self._anbima(datas[0]) if datas else None
+            snd = self._repo.dates("snd", 1)
+            incentivadas = self._repo.load_snapshot("snd", snd[0]) if snd else None
+        return DadosDebentures(incentivadas=incentivadas, anbima=anbima)
 
     def status(self) -> list[StatusFonte]:
         with self._lock:

@@ -43,6 +43,8 @@ _NOME_GENERICO = {"pos-fixado", "pos fixado", "prefixado", "pre-fixado", "ipca",
 _TRIVIAL = {"", "-", "—", "–", "no vencimento", "nao ha", "n/a"}
 
 
+from app.imports.conferencia import conferir
+
 if TYPE_CHECKING:
     from app.imports.conferencia import DadosDebentures
 
@@ -51,6 +53,7 @@ if TYPE_CHECKING:
 class Created:
     data: ProductData
     minimo_desconhecido: bool = False  # valor_minimo=0 é só preenchimento: não vale como mínimo real
+    isencao_conferida: bool = False  # isento_ir veio do SND
 
 
 @dataclass
@@ -214,9 +217,14 @@ def interpret_offer(
     if (raw.amortizacao or "").strip() and (amortizacao or plain(raw.amortizacao) not in _TRIVIAL):
         notas.append(f"Amortização: {raw.amortizacao.strip()}")
 
-    if tipo == ProductType.DEBENTURE and isento_ir is None:
-        isento_ir = False
-        notas.append("Importado: isenção desconhecida, assumi tributada")
+    conferida = False
+    if tipo == ProductType.DEBENTURE:
+        conf = conferir(raw.codigo, indexador, isento_ir, dados)
+        isento_ir, conferida = conf.isento_ir, conf.conferida_snd
+        erros.extend(conf.erros)
+        notas.extend(conf.notas)
+        if isento_ir is not None:
+            interp["isento_ir"] = isento_ir
 
     if erros:
         return Failed(erros=erros, parcial=parcial)
@@ -245,4 +253,4 @@ def interpret_offer(
     if erros:
         parcial["interpretado"] = data.model_dump(mode="json")
         return Failed(erros=erros, parcial=parcial)
-    return Created(data=data, minimo_desconhecido=minimo_desconhecido)
+    return Created(data=data, minimo_desconhecido=minimo_desconhecido, isencao_conferida=conferida)
