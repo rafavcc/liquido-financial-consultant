@@ -21,6 +21,7 @@ class RawOffer(BaseModel):
     codigo: str | None = None
     juros: str | None = None
     amortizacao: str | None = None
+    selos: list[str] = Field([], description='selos de texto da linha como aparecem, ex.: Isento IR, Investidor Qualificado')
     cortada: bool = False
 
 

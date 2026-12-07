@@ -42,7 +42,10 @@ def choose_rate(
     vencimento: date | None,
     settings: Settings,
     today: date,
+    isento: bool | None = None,
 ) -> RateChoice | RateAmbiguous:
+    if isento is None:
+        isento = tipo in settings.ir_exempt_types
     ignoradas: list[str] = []
     kept: list[tuple[str, Indexer, Decimal]] = []  # (texto do valor, indexador, taxa)
     for t in taxas:
@@ -54,7 +57,7 @@ def choose_rate(
         else:
             continue
         label = f"{plain(rotulo)} {plain(valor)}"
-        eq_cdb_is_own_rate = tipo not in settings.ir_exempt_types and EQ_CDB_LABEL.search(label)
+        eq_cdb_is_own_rate = not isento and EQ_CDB_LABEL.search(label)
         if EXCLUDED_LABEL.search(label) and not eq_cdb_is_own_rate:
             ignoradas.append(_describe(valor, rotulo))
             continue
@@ -70,7 +73,7 @@ def choose_rate(
     kept = [k for k in kept if not (k[1] == Indexer.PRE and k[2] in com_indexador)]
 
     if (
-        tipo in settings.ir_exempt_types
+        isento
         and vencimento is not None
         and len(kept) == 2
         and kept[0][1] == kept[1][1]

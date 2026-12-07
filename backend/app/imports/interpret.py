@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
+from typing import TYPE_CHECKING, Literal
 from decimal import Decimal
 
 from app.domain.products.base import Liquidity, ProductData, ProductType
@@ -24,7 +25,7 @@ from app.imports.selection import RateAmbiguous, choose_rate
 PLATAFORMAS = {"XP": "XP", "BTG": "BTG", "NUBANK": "Nubank"}
 _SUPPORTED = {
     ProductType.CDB, ProductType.LCI, ProductType.LCA, ProductType.LCD,
-    ProductType.CRI, ProductType.CRA,
+    ProductType.CRI, ProductType.CRA, ProductType.DEBENTURE,
 }
 # Pistas inequívocas de cada plataforma (texto sem acento, minúsculo), vindas dos prints reais.
 _PISTAS = {
@@ -40,6 +41,10 @@ _NOME_EMISSOR = re.compile(
 _SUFIXO_MES = re.compile(r"\s*-\s*[A-Za-zÇç]{3}/\d{2,4}\s*$")
 _NOME_GENERICO = {"pos-fixado", "pos fixado", "prefixado", "pre-fixado", "ipca", "inflacao", "hibrido", "ultravioleta"}
 _TRIVIAL = {"", "-", "—", "–", "no vencimento", "nao ha", "n/a"}
+
+
+if TYPE_CHECKING:
+    from app.imports.conferencia import DadosDebentures
 
 
 @dataclass
@@ -71,6 +76,20 @@ def resolve_platform(ext: RawExtraction) -> str:
     return achadas.pop() if len(achadas) == 1 else "DESCONHECIDA"
 
 
+def selo_isento(selos: list[str]) -> bool | None:
+    """True se algum selo diz isento; None (desconhecida) se nenhum diz."""
+    return True if any("isento" in plain(s) or "isenta" in plain(s) for s in selos) else None
+
+
+def selo_publico(selos: list[str]) -> Literal["QUALIFICADO", "PROFISSIONAL"] | None:
+    texto = " ".join(plain(s) for s in selos)
+    if "profissional" in texto:
+        return "PROFISSIONAL"
+    if "qualificado" in texto:
+        return "QUALIFICADO"
+    return None
+
+
 def _issuer_from_name(nome: str | None) -> str | None:
     m = _NOME_EMISSOR.match((nome or "").strip())
     if not m:
@@ -93,7 +112,7 @@ def _liquidity(texto: str | None) -> tuple[Liquidity, str | None]:
 
 
 def interpret_offer(
-    raw: RawOffer, plataforma: str, settings: Settings, today: date
+    raw: RawOffer, plataforma: str, settings: Settings, today: date, dados: DadosDebentures | None = None
 ) -> Created | Ignored | Failed:
     if raw.cortada and (not raw.taxas or not (raw.vencimento or "").strip()):
         return Ignored("cortada")
@@ -138,7 +157,13 @@ def interpret_offer(
         else:
             interp["data_vencimento"] = venc.isoformat()
 
-    choice = choose_rate(raw.taxas, tipo, venc, settings, today)
+    isento_ir: bool | None = None
+    publico = None
+    if tipo == ProductType.DEBENTURE:
+        isento_ir = selo_isento(raw.selos)
+        if (publico := selo_publico(raw.selos)) is not None:
+            notas.append(f"Público: investidor {publico.lower()}")
+    choice = choose_rate(raw.taxas, tipo, venc, settings, today, isento=isento_ir)
     indexador = taxa = None
     if isinstance(choice, RateAmbiguous):
         detalhe = "; ".join(choice.textos) or "nenhuma taxa reconhecida"
@@ -189,6 +214,10 @@ def interpret_offer(
     if (raw.amortizacao or "").strip() and (amortizacao or plain(raw.amortizacao) not in _TRIVIAL):
         notas.append(f"Amortização: {raw.amortizacao.strip()}")
 
+    if tipo == ProductType.DEBENTURE and isento_ir is None:
+        isento_ir = False
+        notas.append("Importado: isenção desconhecida, assumi tributada")
+
     if erros:
         return Failed(erros=erros, parcial=parcial)
 
@@ -209,6 +238,8 @@ def interpret_offer(
         origem="IA",
         juros_periodicos=juros,
         amortizacao=amortizacao,
+        isento_ir=isento_ir,
+        publico=publico,
     )
     erros = validate_product(data, settings, today)
     if erros:

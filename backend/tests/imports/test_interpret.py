@@ -248,3 +248,41 @@ def test_daily_with_future_carencia_becomes_daily_after_carencia():
 def test_daily_with_past_carencia_stays_daily():
     r = interpret_offer(raw_ok(liquidez="Diária", carencia="01/11/2026"), "BTG", Settings(), T)
     assert isinstance(r, Created) and r.data.liquidez == Liquidity.DIARIA
+
+
+# --- debêntures (spec debêntures §5.2) ---------------------------------------------------------
+
+def raw_deb(**kw) -> RawOffer:
+    base = dict(
+        tipo="DEBENTURE", emissor="ARTERIS S.A.", nome_exibido="ARTERIS S.A.",
+        taxas=[RawRate(rotulo="Taxa", texto="14,98% a.a.")], vencimento="15/10/2032",
+        aplicacao_minima="R$ 973,88", codigo="ARTRB8", juros="Semestral",
+        selos=["Sofisticado", "Isento IR"],
+    )
+    base.update(kw)
+    return RawOffer(**base)
+
+
+def test_debenture_isenta_pelo_selo():
+    r = interpret_offer(raw_deb(), "BTG", Settings(), T)
+    assert isinstance(r, Created)
+    d = r.data
+    assert (d.tipo, d.indexador, d.taxa) == (ProductType.DEBENTURE, Indexer.PRE, D("0.1498"))
+    assert d.isento_ir is True and d.juros_periodicos == "SEMESTRAL"
+
+
+def test_debenture_sem_selo_tributada():
+    r = interpret_offer(raw_deb(selos=["Sofisticado"]), "BTG", Settings(), T)
+    assert isinstance(r, Created) and r.data.isento_ir is False
+    assert "Importado: isenção desconhecida, assumi tributada" in r.data.observacoes
+
+
+def test_debenture_qualificado():
+    r = interpret_offer(raw_deb(selos=["Isento IR", "Investidor Qualificado"]), "BTG", Settings(), T)
+    assert r.data.publico == "QUALIFICADO" and "Público: investidor qualificado" in r.data.observacoes
+    r = interpret_offer(raw_deb(selos=["Investidor Profissional"]), "BTG", Settings(), T)
+    assert r.data.publico == "PROFISSIONAL"
+
+
+def test_outro_continua_ignorado():
+    assert isinstance(interpret_offer(raw_deb(tipo="OUTRO"), "BTG", Settings(), T), Ignored)
