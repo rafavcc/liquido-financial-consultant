@@ -23,7 +23,7 @@ def fixtures_dir(tmp_path):
 
 def build(tmp_path, monkeypatch, fixtures_dir=None):
     monkeypatch.setenv("LIQUIDO_IMPORT_WORKER", "0")
-    for v in ("STRATA_BASE_URL", "LLM_BASE_URL", "CASA_LLM_MODEL", "LIQUIDO_LLM_FIXTURES"):
+    for v in ("LLM_BASE_URL", "CASA_LLM_MODEL", "LIQUIDO_LLM_FIXTURES"):
         monkeypatch.delenv(v, raising=False)
     if fixtures_dir:
         monkeypatch.setenv("LIQUIDO_LLM_FIXTURES", str(fixtures_dir))
@@ -172,7 +172,7 @@ def test_lifespan_worker_processes_and_stops(tmp_path, monkeypatch, fixtures_dir
     import time
 
     monkeypatch.delenv("LIQUIDO_IMPORT_WORKER", raising=False)
-    for v in ("STRATA_BASE_URL", "LLM_BASE_URL", "CASA_LLM_MODEL"):
+    for v in ("LLM_BASE_URL", "CASA_LLM_MODEL"):
         monkeypatch.delenv(v, raising=False)
     monkeypatch.setenv("LIQUIDO_LLM_FIXTURES", str(fixtures_dir))
     app = create_app(tmp_path / "db.sqlite", fetchers=FixtureFetchers(FIXTURES), today_fn=lambda: TODAY)
@@ -196,7 +196,7 @@ def test_lifespan_worker_processes_and_stops(tmp_path, monkeypatch, fixtures_dir
 def test_no_worker_without_llm_so_a_second_instance_never_steals_the_queue(tmp_path, monkeypatch):
     """Uma instância sem LLM (ex.: o serviço sem o env) no mesmo banco não pode pegar itens e
     marcá-los "não configurada" enquanto outra instância configurada os processa."""
-    for v in ("STRATA_BASE_URL", "LLM_BASE_URL", "CASA_LLM_MODEL", "LIQUIDO_LLM_FIXTURES", "LIQUIDO_IMPORT_WORKER"):
+    for v in ("LLM_BASE_URL", "CASA_LLM_MODEL", "LIQUIDO_LLM_FIXTURES", "LIQUIDO_IMPORT_WORKER"):
         monkeypatch.delenv(v, raising=False)
     app = create_app(tmp_path / "db.sqlite", fetchers=FixtureFetchers(FIXTURES), today_fn=lambda: TODAY)
     before = {t for t in __import__("threading").enumerate() if t.name == "import-worker"}
@@ -209,7 +209,7 @@ def test_instance_without_llm_does_not_requeue_reading_items(tmp_path, monkeypat
     from app.data import db
     from app.data.imports_repo import ImportRepository, PrintStore
 
-    for v in ("STRATA_BASE_URL", "LLM_BASE_URL", "CASA_LLM_MODEL", "LIQUIDO_LLM_FIXTURES", "LIQUIDO_IMPORT_WORKER"):
+    for v in ("LLM_BASE_URL", "CASA_LLM_MODEL", "LIQUIDO_LLM_FIXTURES", "LIQUIDO_IMPORT_WORKER"):
         monkeypatch.delenv(v, raising=False)
     path = tmp_path / "db.sqlite"
     conn = db.connect(path)

@@ -2,10 +2,11 @@
 
 Data: 2026-12-07. Complementa `2026-11-23-importacao-prints-design.md` §3 e §6.
 
-> **Status (2026-12-07, decisão do usuário): Strata desligado.** A importação usa o Gemma 4 26B-A4B no
+> **Status (2026-12-07, decisão do usuário): código do Strata removido.** Este documento fica como
+> registro do teste. **Antes (no mesmo dia): Strata desligado.** A importação usa o Gemma 4 26B-A4B no
 > Unsloth. Na comparação (§7) o Gemma acertou 85/85 campos e o Strata 84/85, e o Strata levou ~435 s por print contra
-> ~20 s do Gemma. O código do Strata fica, inerte: só é usado se `STRATA_BASE_URL` for definido.
-> Antes de religar, refaça a comparação (§7) e confira que o leitor de imagem do Strata ficou rápido.
+> ~20 s do Gemma. Depois o usuário pediu para apagar todo o código do Strata (cliente, reserva,
+> `eval --servidor/--comparar`); voltar a usá-lo exige reimplementar a partir deste documento e do git.
 
 ## 1. Pedido
 
@@ -93,7 +94,11 @@ calibração (7 com gabarito), um servidor de cada vez, `LLM_TIMEOUT_S=900`. Uns
 Os prints rápidos do Strata (47–139 s) eram imagens já vistas ou quase iguais; em importação real toda
 imagem é nova, então um lote de 30 prints levaria ~4 h no Strata contra ~10 min no Gemma.
 
-**Decisão do usuário:** importação no Gemma 4 26B-A4B (Unsloth). `STRATA_BASE_URL` comentado no
-`liquido.env`; o código do Strata (§3–§6) continua e volta a valer se a variável for definida. Pontos a
+**Decisão do usuário:** importação no Gemma 4 26B-A4B (Unsloth). Primeiro `STRATA_BASE_URL` foi comentado no
+`liquido.env`; depois o código do Strata (§3–§6) foi removido (ver a atualização abaixo). Pontos a
 rever antes de religar: atualizar o Strata (motor 0.1.73 atrás do terminal 0.1.75.2, que ignora
 `--vision-reader`) ou testar `--vision gpu`, sem passar dos 16 GB de VRAM.
+
+**Atualização (2026-12-07, mais tarde):** a pedido do usuário, todo o código do Strata foi removido
+(`FallbackLlmClient`, `LlmConfig.strata_from_env`, `probe`, `eval --servidor/--comparar/--refazer` e os testes).
+A avaliação voltou a ser só contra o Unsloth, mantendo o tempo por print e o erro contando como erro no gabarito.

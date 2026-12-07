@@ -12,7 +12,7 @@ from app.imports.service import MAX_BYTES, ImportService, UploadedFile
 
 router = APIRouter()
 
-_NAO_CONFIGURADA = "Importação não configurada (defina STRATA_BASE_URL ou LLM_BASE_URL e CASA_LLM_MODEL)"
+_NAO_CONFIGURADA = "Importação não configurada (defina LLM_BASE_URL e CASA_LLM_MODEL)"
 
 
 class ImportItemView(BaseModel):

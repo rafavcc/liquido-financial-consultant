@@ -41,18 +41,12 @@ cd frontend && npx playwright test --trace off     # e2e (offline, com fixtures)
 7. **TDD**: escreva o teste, veja falhar, implemente, veja passar, commit.
 8. Valor que depende de projeção **sempre** carrega o alerta `PROJECAO`. Estimativa de saída antecipada
    do Tesouro **sempre** carrega `ESTIMATIVA_MERCADO`.
-9. **Um único modelo na GPU, sempre — somando Strata e Unsloth.** Os servidores de modelos rodam na
-   máquina do usuário e dividem a RX 9060 XT; dois modelos ao mesmo tempo já derrubaram o Windows.
-   - **A importação usa o Gemma 4 26B-A4B no Unsloth** (decisão do usuário, 2026-12-07, depois da
-     comparação no §7 de `2026-12-07-strata-design.md`: Gemma 85/85 campos contra 84/85, ~20 s por
-     print contra ~435 s no Strata). `STRATA_BASE_URL` fica **vazio/comentado**; não religue o Strata sem
-     pedido do usuário e sem refazer a comparação (`eval --servidor strata|unsloth`, `--comparar`).
-   - Strata (opcional, desligado): com `STRATA_BASE_URL` + `STRATA_API_KEY` definidos, o código o prefere
-     e só cai para o Unsloth quando o Strata recusa a conexão ou não tem modelo carregado (lento, erro ou
-     chave recusada → erro, **nunca** Unsloth). Pedido sem `response_format`, com
-     `reasoning_effort: "none"`. O leitor de imagem dele roda na CPU (imagem nova 7–10 min) e não para
-     quando o pedido é cancelado; log por pedido em `%LOCALAPPDATA%\Strata\runtime\launch-<preset>.server.log`.
-     Ninguém chama `/load`/`/unload` do Strata; para fechá-lo, pedido explícito do usuário.
+9. **Um único modelo carregado no Unsloth, sempre.** O servidor de modelos (Unsloth Studio, em
+   `LLM_BASE_URL`) roda na máquina do usuário; dois modelos ao mesmo tempo já derrubaram o Windows.
+   - **A importação usa só o Gemma 4 26B-A4B no Unsloth.** O suporte ao Strata foi testado e **removido**
+     (decisão do usuário, 2026-12-07; `2026-12-07-strata-design.md` §7: Gemma 85/85 campos e ~20 s por
+     print, Strata 84/85 e ~435 s). O Strata continua instalado no PC para o Cline e divide a mesma GPU:
+     não chame o Unsloth com ele carregado e não o abra, feche ou descarregue sem pedido do usuário.
    - Ninguém (código, script ou agente) chama `/load`, `/unload` ou qualquer rota que mude configuração
      do Studio (`multi-model`, `openai-auto-switch`, `model-memory`, `vram-budget`...). Só leitura.
    - A troca automática do Studio (auto-switch, com multi-model desligado) é aceita: ela descarrega o

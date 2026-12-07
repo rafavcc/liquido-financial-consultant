@@ -252,3 +252,25 @@ def test_status_skips_studio_while_extracting():
     gate.set()
     t.join(5)
     assert client.status() == (True, False)
+
+
+def test_client_from_env_is_the_unsloth_client_or_none(monkeypatch):
+    from app.imports.llm import client_from_env
+
+    for v in ("LLM_BASE_URL", "CASA_LLM_MODEL", "LLM_API_KEY", "LLM_TIMEOUT_S"):
+        monkeypatch.delenv(v, raising=False)
+    http = httpx.Client()
+    assert client_from_env(http) is None
+    monkeypatch.setenv("LLM_BASE_URL", "http://u/v1")
+    monkeypatch.setenv("CASA_LLM_MODEL", "unsloth/gemma-4-26B-A4B-it-GGUF")
+    client = client_from_env(http)
+    assert isinstance(client, OpenAICompatClient)
+    assert client.model_name() == "unsloth/gemma-4-26B-A4B-it-GGUF"
+
+
+def test_only_the_unsloth_client_remains():
+    import app.imports.llm as llm
+
+    assert not hasattr(llm, "FallbackLlmClient")
+    assert not hasattr(llm.LlmConfig, "strata_from_env")
+

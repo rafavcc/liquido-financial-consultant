@@ -65,29 +65,13 @@ CASA_LLM_MODEL=unsloth/gemma-4-26B-A4B-it-GGUF
 # opcionais
 LLM_API_KEY=
 LLM_TIMEOUT_S=300
-# Strata (opcional, desligado por padrão: ~20x mais lento que o Gemma nos prints, ver
-# docs/superpowers/specs/2026-12-07-strata-design.md §7). Definido, ele passa a ser o preferido.
-# STRATA_BASE_URL=http://servidor-strata:8081/v1
-# STRATA_API_KEY=
 ```
 
-`sudo systemctl restart liquido`. Sem o Unsloth (`LLM_BASE_URL` + `CASA_LLM_MODEL`) e sem o Strata (`STRATA_BASE_URL`) a importação aparece como não configurada.
-
-Com o Strata configurado (opcional), a cada leitura o Liquido pergunta a ele qual modelo está carregado e lê por ele; o Unsloth só é usado quando o Strata recusa a conexão ou está sem modelo, porque os dois dividem a mesma placa de vídeo. Hoje o Strata fica desligado: na comparação ele acertou 84 de 85 campos e o Gemma 85 de 85, e levou ~7 min por print contra ~20 s.
+`sudo systemctl restart liquido`. Sem `LLM_BASE_URL` e `CASA_LLM_MODEL` a importação aparece como não configurada. O servidor de modelos troca o modelo carregado sozinho (auto-switch) quando recebe o pedido; a primeira leitura depois de um tempo parado pode demorar, e se o servidor estiver fora do ar o item tenta 3 vezes e fica com erro, com a opção "Tentar de novo".
 
 Para medir a qualidade da leitura contra o modelo real (nunca grava no banco), coloque prints e `<nome>.esperado.json` (uma RawExtraction transcrita à mão, como em `backend/tests/fixtures/imports/`) em `backend/calibration/prints/` e rode `cd backend && uv run python -m app.imports.eval`. As respostas brutas vão para `backend/calibration/respostas/`.
 
-Para comparar Strata e Unsloth nos mesmos prints (um de cada vez, porque dividem a GPU):
-
-```
-cd backend
-uv run python -m app.imports.eval --servidor strata    # com o Strata aberto e o modelo carregado
-# feche o Strata
-uv run python -m app.imports.eval --servidor unsloth   # recusa enquanto o Strata ocupa a placa
-uv run python -m app.imports.eval --comparar           # acertos por print e por campo, tempo total e mediana
-```
-
-As variáveis do `liquido.env` precisam estar no ambiente (`set -a; . ~/.config/liquido/liquido.env; set +a`). Print que dá erro conta como erro em todos os campos do gabarito.
+Cada print mostra o tempo de leitura; print que dá erro conta como erro em todos os campos do gabarito. As variáveis do `liquido.env` precisam estar no ambiente (`set -a; . ~/.config/liquido/liquido.env; set +a`).
 
 ## Adicionar à tela de início do iPhone
 

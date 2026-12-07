@@ -128,7 +128,7 @@ def build_container(
     else:
         import httpx
 
-        llm = client_from_env(httpx.Client())  # Unsloth; Strata na frente só com STRATA_BASE_URL
+        llm = client_from_env(httpx.Client())
     radar = RadarService(RadarRepository(conn), _radar_fetchers(), get_calendar(), lambda: datetime.now(UTC), lock)
     service = ImportService(
         products, settings, ImportRepository(conn), PrintStore(db_path.parent / "prints", conn),
