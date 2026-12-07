@@ -131,3 +131,69 @@ def test_debenture_isenta_igual_cra_e_tributada_igual_cdb():
     cdb = build_product(make(tipo=ProductType.CDB, **comum)).simulate(valor, alvo, ctx)
     assert deb_isenta.valor_liquido == cra.valor_liquido and deb_isenta.ir == 0
     assert deb_trib.valor_liquido == cdb.valor_liquido and deb_trib.ir > 0
+
+
+# --- IR cupom a cupom (spec debêntures §4.2) ---------------------------------------------------
+
+from app.domain.products.accrual import accrual_factor  # noqa: E402
+from app.domain.taxes import _q  # noqa: E402
+
+
+def _ir_esperado(prod, valor, res, cupons, aliquota_saida):
+    """cupons: [(data sem ajuste, alíquota escrita à mão)]; ganho de cada período pelo fator acumulado."""
+    total, anterior, soma = D(0), D(1), D(0)
+    for d, aliquota in cupons:
+        f = accrual_factor(prod.indexador, prod.taxa, TODAY, cal.adjust_next(d), ctx)
+        ganho = valor * (f - anterior)
+        total += _q(ganho * aliquota)
+        soma += ganho
+        anterior = f
+    resto = (res.valor_bruto - valor) - soma
+    return total + (_q(resto * aliquota_saida) if resto > 0 else D(0))
+
+
+def test_ir_cupom_a_cupom_semestral():
+    # vencimento 21/12/2028: cupons em 21/12/2026 (32 dias, sem IOF) e a cada 6 meses
+    prod = make(tipo=ProductType.DEBENTURE, isento_ir=False, indexador=PRE, taxa=D("0.14"),
+                juros_periodicos="SEMESTRAL", data_vencimento=date(2028, 12, 21))
+    atalho = make(tipo=ProductType.DEBENTURE, isento_ir=False, indexador=PRE, taxa=D("0.14"),
+                  data_vencimento=date(2028, 12, 21))
+    valor, alvo = D(10000), date(2029, 1, 2)
+    res = build_product(prod).simulate(valor, alvo, ctx)
+    res_atalho = build_product(atalho).simulate(valor, alvo, ctx)
+    cupons = [(date(2026, 12, 21), D("0.225")), (date(2027, 6, 21), D("0.20")),
+              (date(2027, 12, 21), D("0.175")), (date(2028, 6, 21), D("0.175")),
+              (date(2028, 12, 21), D("0.15"))]
+    assert res.valor_bruto == res_atalho.valor_bruto
+    assert res.ir == _ir_esperado(prod, valor, res, cupons, D("0.15"))
+    assert res.ir > res_atalho.ir
+    assert res.valor_liquido == res.valor_bruto - res.iof - res.ir
+
+
+def test_ir_cupom_isento_inalterado():
+    prod = make(tipo=ProductType.DEBENTURE, isento_ir=True, indexador=PRE, taxa=D("0.14"),
+                juros_periodicos="SEMESTRAL", data_vencimento=date(2028, 11, 21))
+    assert build_product(prod).simulate(D(10000), date(2028, 12, 1), ctx).ir == 0
+
+
+def test_ir_cupom_sem_cupom_antes_do_vencimento():
+    comum = dict(indexador=PRE, taxa=D("0.14"), data_vencimento=date(2027, 3, 19))
+    com = build_product(make(juros_periodicos="SEMESTRAL", **comum)).simulate(D(10000), date(2027, 4, 1), ctx)
+    sem = build_product(make(**comum)).simulate(D(10000), date(2027, 4, 1), ctx)
+    assert com.ir == sem.ir and com.valor_liquido == sem.valor_liquido
+
+
+def test_ir_cupom_saida_antes_do_vencimento():
+    prod = make(indexador=PRE, taxa=D("0.14"), liquidez=DIARIA, juros_periodicos="SEMESTRAL",
+                data_vencimento=date(2029, 11, 19))
+    valor, alvo = D(10000), date(2027, 12, 1)
+    res = build_product(prod).simulate(valor, alvo, ctx)
+    cupons = [(date(2027, 5, 19), D("0.20")), (date(2027, 11, 19), D("0.175"))]
+    assert res.ir == _ir_esperado(prod, valor, res, cupons, D("0.175"))
+
+
+def test_ir_cupom_cdi():
+    comum = dict(indexador=PCT_CDI, taxa=D("1.1"), data_vencimento=date(2029, 11, 19))
+    com = build_product(make(juros_periodicos="SEMESTRAL", **comum)).simulate(D(10000), date(2029, 12, 1), ctx)
+    sem = build_product(make(**comum)).simulate(D(10000), date(2029, 12, 1), ctx)
+    assert com.valor_bruto == sem.valor_bruto and com.ir > sem.ir

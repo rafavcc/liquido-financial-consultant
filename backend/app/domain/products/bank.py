@@ -14,7 +14,10 @@ from app.domain.products.base import (
     SimulationResult,
     brl,
 )
-from app.domain.taxes import apply_taxes
+from app.domain.products.validation import _add_months
+from app.domain.taxes import TaxBreakdown, apply_taxes
+
+_MESES = {"MENSAL": 1, "TRIMESTRAL": 3, "SEMESTRAL": 6, "ANUAL": 12}
 
 
 class BankProduct(Product):
@@ -78,14 +81,18 @@ class BankProduct(Product):
         try:
             fatores = self._cumulative_factors(saida, ctx)
             fator = fatores[-1][1]
+            bruto = valor * fator
+            isento = d.tipo in ctx.settings.ir_exempt_types or d.isento_ir is True
+            if d.juros_periodicos is not None and not isento:
+                taxes = self._coupon_taxes(valor, bruto, saida, ctx)
+            else:
+                taxes = apply_taxes(
+                    bruto - valor, (saida - today).days, d.tipo, ctx.settings, isento_ir=d.isento_ir
+                )
         except ProjecaoIndisponivel:
             return self._unavailable(valor, AlertCode.SEM_DADOS_MERCADO, sem_dados, ctx)
 
-        bruto = valor * fator
         serie = [SeriePoint(data=p, valor_bruto=valor * f) for p, f in fatores]
-        taxes = apply_taxes(
-            bruto - valor, (saida - today).days, d.tipo, ctx.settings, isento_ir=d.isento_ir
-        )
         liquido = bruto - taxes.iof - taxes.ir
         return SimulationResult(
             product=d,
@@ -103,6 +110,32 @@ class BankProduct(Product):
             alertas=self._common_alerts(valor, ctx) + extra,
             serie=serie,
         )
+
+    def _coupon_dates(self, ctx: SimContext) -> list[date]:
+        """Datas dos cupons: do vencimento para trás, de N em N meses, ajustadas ao dia útil (spec §4.2)."""
+        d = self.data
+        passo = _MESES[d.juros_periodicos]
+        datas: set[date] = set()
+        k = 0
+        while (bruta := _add_months(d.data_vencimento, -passo * k)) > ctx.today:
+            datas.add(ctx.cal.adjust_next(bruta))
+            k += 1
+        return sorted(datas)
+
+    def _coupon_taxes(self, valor: Decimal, bruto: Decimal, saida: date, ctx: SimContext) -> TaxBreakdown:
+        """IR de cada cupom na faixa da data em que é pago; o ganho que sobra paga a faixa da saída."""
+        d, s, today = self.data, ctx.settings, ctx.today
+        iof = ir = Decimal(0)
+        anterior, pago = Decimal(1), Decimal(0)
+        for c in self._coupon_dates(ctx):
+            if c > saida:
+                break
+            f = accrual_factor(d.indexador, d.taxa, today, c, ctx)
+            ganho = valor * (f - anterior)
+            t = apply_taxes(ganho, (c - today).days, d.tipo, s, isento_ir=d.isento_ir)
+            iof, ir, anterior, pago = iof + t.iof, ir + t.ir, f, pago + ganho
+        t = apply_taxes(bruto - valor - pago, (saida - today).days, d.tipo, s, isento_ir=d.isento_ir)
+        return TaxBreakdown(iof=iof + t.iof, ir=ir + t.ir)
 
     def _cumulative_factors(self, saida: date, ctx: SimContext) -> list[tuple[date, Decimal]]:
         d = self.data
