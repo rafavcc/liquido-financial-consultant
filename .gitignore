@@ -1,5 +1,7 @@
 .venv
 .superpowers/
+.env
+*.env
 
 backend/.venv/
 backend/data/
