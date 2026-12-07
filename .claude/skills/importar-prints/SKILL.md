@@ -15,11 +15,15 @@ O Unsloth Studio fica de fora (regra 9 do `CLAUDE.md`): nenhuma chamada a ele.
 
 ## Passos
 
-1. **Banco certo.** O serviço instalado usa o próprio repositório como `APP_DIR`, então o banco real
-   é `backend/data/liquido.db` (sobrescreva com `LIQUIDO_DB`). O serviço escuta em
-   `192.168.0.33:8456`. A porta 8000 desta máquina é de outro app. Sem LLM configurado não há worker,
-   então o app rodando não disputa a fila com o script. Pronto quando: você sabe qual arquivo `.db`
-   vai receber o lote.
+1. **Banco certo e fila livre.** O Liquido roda como serviço systemd **de usuário**
+   (`systemctl --user status liquido`), em `127.0.0.1:8456`, com o banco
+   `backend/data/liquido.db` deste repositório (veja `LIQUIDO_DB` no unit; a porta 8000 desta máquina é
+   de outro app). Confira `curl -s 127.0.0.1:8456/api/imports/status`:
+   - `configurado: true` e `alcancavel: true`: o LLM está de volta. Prefira o upload normal pela tela.
+   - `configurado: true` com o servidor fora do ar: o worker roda e pegaria os itens que o script
+     enfileira. Pare o serviço (`systemctl --user stop liquido`) durante o passo 5 e suba de novo depois.
+   - `configurado: false`: não há worker; o app rodando não disputa a fila.
+   Pronto quando: você sabe qual `.db` recebe o lote e que nenhum worker vai tocar nele.
 
 2. **Prints com nome.** Copie cada imagem para uma pasta do scratchpad com nome que diga a tela
    (`btg-cdb.png`, `btg-cra-cri.png`). Esse nome aparece no histórico de importações.
