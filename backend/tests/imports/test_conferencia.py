@@ -25,6 +25,7 @@ def dados() -> DadosDebentures:
 def test_snd_igual_ao_print(dados):  # AEGPA0: SND S, ANBIMA prefixado
     c = conferir("AEGPA0", PRE, True, dados)
     assert c.isento_ir is True and c.erros == []
+    assert "Importado: isenção conferida no SND (Lei 12.431)" in c.notas  # diz de onde veio (anti-objetivo)
 
 
 def test_snd_tributada_print_isenta_diverge(dados):  # AALM12: SND N, ANBIMA DI +
@@ -51,7 +52,7 @@ def test_fora_do_snd_sem_selo(dados):
 
 def test_indexador_divergente(dados):  # NTEN11 é IPCA + na ANBIMA
     c = conferir("NTEN11", PRE, True, dados)
-    assert "Indexador divergente: print PRE, ANBIMA IPCA_MAIS" in c.erros
+    assert "Indexador divergente: print prefixado, ANBIMA IPCA +" in c.erros
 
 
 def test_taxa_indicativa_vira_nota(dados):

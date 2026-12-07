@@ -43,7 +43,7 @@ _NOME_GENERICO = {"pos-fixado", "pos fixado", "prefixado", "pre-fixado", "ipca",
 _TRIVIAL = {"", "-", "—", "–", "no vencimento", "nao ha", "n/a"}
 
 
-from app.imports.conferencia import conferir
+from app.imports.conferencia import DIVERGENCIA_INDEXADOR, conferir
 
 if TYPE_CHECKING:
     from app.imports.conferencia import DadosDebentures
@@ -225,6 +225,9 @@ def interpret_offer(
         notas.extend(conf.notas)
         if isento_ir is not None:
             interp["isento_ir"] = isento_ir
+        if any(e.startswith(DIVERGENCIA_INDEXADOR) for e in conf.erros):
+            interp.pop("indexador", None)  # o formulário vem vazio: o usuário escolhe (spec §5.3)
+            interp.pop("taxa", None)
 
     if erros:
         return Failed(erros=erros, parcial=parcial)

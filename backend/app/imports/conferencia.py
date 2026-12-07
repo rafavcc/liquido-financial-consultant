@@ -17,6 +17,15 @@ _INDEXADOR_ANBIMA = {
     "PRE": Indexer.PRE,
 }  # IGPM e OUTRO não comparam
 
+_ROTULO = {
+    Indexer.PRE: "prefixado",
+    Indexer.PCT_CDI: "% do CDI",
+    Indexer.CDI_MAIS: "CDI +",
+    Indexer.IPCA_MAIS: "IPCA +",
+    Indexer.SELIC: "Selic +",
+}
+DIVERGENCIA_INDEXADOR = "Indexador divergente"
+
 _INDISPONIVEIS = "Importado: SND/ANBIMA indisponíveis, não conferido"
 _ASSUMI_TRIBUTADA = "Importado: isenção desconhecida, assumi tributada"
 
@@ -68,16 +77,18 @@ def conferir(
         c.erros.append("Isenção divergente: print diz isenta, SND diz tributada")
     else:
         c.isento_ir, c.conferida_snd = snd, True
-        if isento_print is None:
-            c.notas.append(
-                "Importado: isenção conferida no SND (Lei 12.431)" if snd else "Importado: tributada conforme o SND"
-            )
+        if snd:
+            c.notas.append("Importado: isenção conferida no SND (Lei 12.431)")
+        elif isento_print is None:
+            c.notas.append("Importado: tributada conforme o SND")
 
     titulo = next((t for t in dados.anbima.titulos if t.codigo == codigo), None) if dados.anbima else None
     if titulo is not None:
         anbima_idx = _INDEXADOR_ANBIMA.get(titulo.taxa.indexador)
         if anbima_idx is not None and indexador_print is not None and anbima_idx != indexador_print:
-            c.erros.append(f"Indexador divergente: print {indexador_print.value}, ANBIMA {anbima_idx.value}")
+            c.erros.append(
+                f"{DIVERGENCIA_INDEXADOR}: print {_ROTULO[indexador_print]}, ANBIMA {_ROTULO[anbima_idx]}"
+            )
         if titulo.taxa.valor is not None:
             pct = f"{titulo.taxa.valor * 100:.2f}".replace(".", ",")
             c.notas.append(f"Taxa indicativa ANBIMA em {dados.anbima.data:%d/%m/%Y}: {pct}%")

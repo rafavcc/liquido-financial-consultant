@@ -614,3 +614,14 @@ def test_radar_quebrado_nao_trava_a_importacao(tmp_path, monkeypatch):
     env.svc.process_next()
     assert env.items(batch)[0].criados == 1
     assert "Importado: SND/ANBIMA indisponíveis, não conferido" in env.products.list()[0].observacoes
+
+
+def test_indexador_divergente_deixa_indexador_e_taxa_vazios(tmp_path, monkeypatch):
+    env = Env(tmp_path, radar=StubRadar())
+    ext = _deb_extraction(codigo="NTEN11")  # NTEN11: SND S, ANBIMA IPCA +; print diz prefixado
+    monkeypatch.setattr(env.llm, "extract", lambda image, mime: ext)
+    env.svc.enqueue([shot("x")])
+    env.svc.process_next()
+    (fail,) = env.repo.list_failures("ABERTA")
+    assert "Indexador divergente: print prefixado, ANBIMA IPCA +" in fail.erros
+    assert "indexador" not in fail.parcial["interpretado"] and "taxa" not in fail.parcial["interpretado"]
