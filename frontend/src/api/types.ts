@@ -139,6 +139,15 @@ export interface Settings {
   prazo_min_meses_lcd: number;
   oferta_alerta_dias: number;
   oferta_expira_dias: number;
+  radar_limite_pct_par: string;
+  radar_limite_desvio: string;
+  radar_limite_mudanca_taxa: string;
+  radar_limite_queda_preco: string;
+  radar_dias_uteis_anbima_antigo: number;
+  radar_dias_precos_antigo: number;
+  radar_dias_cvm_antigo: number;
+  radar_dias_ofertas: number;
+  radar_prazo_maximo_anos: number;
 }
 
 export interface ImportStatus {

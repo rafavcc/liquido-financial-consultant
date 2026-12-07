@@ -6,7 +6,7 @@ import type { ProductType, Settings } from "../api/types";
 import { IconChevron, IconPlus, IconRefresh, IconTrash } from "../components/Icons";
 import { formatDateTime } from "../lib/format";
 import {
-  buildSettings, fieldGroup, PRAZOS, fieldLabel, isDirty, parseServerError, TIPOS_MANUAIS, TIPOS_TESOURO, toForm,
+  buildSettings, fieldGroup, PRAZOS, RADAR, fieldLabel, isDirty, parseServerError, TIPOS_MANUAIS, TIPOS_TESOURO, toForm,
   type GrupoId, type SettingsForm,
 } from "../lib/settingsForm";
 import { tipoLabel } from "../lib/labels";
@@ -190,7 +190,7 @@ export function Configuracoes() {
   const built = useMemo(() => (form && orig ? buildSettings(form, orig) : null), [form, orig]);
 
   const refreshAll = () => {
-    for (const k of ["settings", "simulate", "market"]) void qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["settings", "simulate", "market", "radar"]) void qc.invalidateQueries({ queryKey: [k] });
   };
   const adopt = (s: Settings) => {
     qc.setQueryData(["settings"], s);
@@ -509,6 +509,16 @@ export function Configuracoes() {
             onChange={(v) => edit({ ofertaAlerta: v })} hint="Mostra o alerta Oferta antiga." />
           <Box label="Tirar do ranking após (dias)" suffix="dias" inputMode="numeric" value={form.ofertaExpira} error={err("oferta_expira_dias")}
             onChange={(v) => edit({ ofertaExpira: v })} hint="A oferta continua na lista, marcada como expirada." />
+        </div>
+      </Group>
+
+      <Group id="radar" title="Radar" localInvalid={localIn("radar")} errors={server}
+        help="Limites dos alertas e do O que mudou no Radar de crédito privado.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {RADAR.map((r) => (
+            <Box key={r.key} label={r.label} suffix={r.suffix} inputMode={r.kind === "int" ? "numeric" : "decimal"} value={form.radar[r.key]}
+              error={err(r.field)} hint={r.hint} onChange={(v) => edit({ radar: { ...form.radar, [r.key]: v } })} />
+          ))}
         </div>
       </Group>
 

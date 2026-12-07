@@ -49,6 +49,15 @@ const settings: Settings = {
   prazo_min_meses_lcd: 12,
   oferta_alerta_dias: 14,
   oferta_expira_dias: 28,
+  radar_limite_pct_par: "0.80",
+  radar_limite_desvio: "0.005",
+  radar_limite_mudanca_taxa: "0.005",
+  radar_limite_queda_preco: "0.05",
+  radar_dias_uteis_anbima_antigo: 3,
+  radar_dias_precos_antigo: 7,
+  radar_dias_cvm_antigo: 75,
+  radar_dias_ofertas: 30,
+  radar_prazo_maximo_anos: 10,
 };
 
 function setup() {
@@ -366,4 +375,33 @@ test("alerta maior ou igual à expiração é recusado localmente e erro do serv
   expect(within(alert).getByText("Alertar após (dias):")).toBeInTheDocument();
   const grupo = screen.getByRole("heading", { name: "Ofertas" }).closest("section")!;
   expect(within(grupo).getAllByText("o alerta de oferta antiga deve vir antes da expiração").length).toBeGreaterThan(0);
+});
+
+test("seção Radar salva percentuais como fração e o prazo como inteiro", async () => {
+  setup();
+  expect(await screen.findByRole("heading", { name: "Radar" })).toBeInTheDocument();
+  const par = screen.getByLabelText("Preço abaixo do par (%)");
+  expect(par).toHaveValue("80");
+  expect(screen.getByLabelText("Desvio padrão alto (p.p.)")).toHaveValue("0,5");
+  for (const l of ["Mudança de taxa (p.p.)", "Queda de preço (%)", "Debênture antiga após (dias úteis)", "Preços de CRI/CRA antigos após (dias)",
+    "Informe da CVM antigo após (dias)", "Ofertas novas dos últimos (dias)"]) {
+    expect(screen.getByLabelText(l)).toBeInTheDocument();
+  }
+  await userEvent.clear(par);
+  await userEvent.type(par, "90");
+  const prazo = screen.getByLabelText("Prazo máximo (anos)");
+  expect(prazo).toHaveValue("10");
+  await userEvent.clear(prazo);
+  await userEvent.type(prazo, "15");
+  await userEvent.click(salvar());
+  await waitFor(() => expect(mocked.settings.update).toHaveBeenCalled());
+  expect(mocked.settings.update.mock.calls[0][0]).toEqual({ ...settings, radar_limite_pct_par: "0.9", radar_prazo_maximo_anos: 15 });
+});
+
+test("prazo máximo zero é recusado localmente", async () => {
+  setup();
+  const prazo = await screen.findByLabelText("Prazo máximo (anos)");
+  await userEvent.clear(prazo);
+  await userEvent.type(prazo, "0");
+  expect(salvar()).toBeDisabled();
 });

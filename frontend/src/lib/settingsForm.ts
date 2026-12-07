@@ -20,6 +20,30 @@ export type PrazoKey = (typeof PRAZOS)[number]["key"];
 export type PrazoField = (typeof PRAZOS)[number]["field"];
 export type PrazosForm = Record<PrazoKey, string>;
 
+/** Limites do Radar de crédito privado: percentuais (fração na API) e inteiros (dias/anos, a partir de 1). */
+export const RADAR = [
+  { key: "pctPar", field: "radar_limite_pct_par", label: "Preço abaixo do par (%)", kind: "pct", suffix: "%",
+    hint: "Alerta quando o preço fica abaixo desta porcentagem do valor de face." },
+  { key: "desvio", field: "radar_limite_desvio", label: "Desvio padrão alto (p.p.)", kind: "pct", suffix: "p.p.",
+    hint: "Alerta de taxa incerta quando as instituições discordam mais do que isto." },
+  { key: "mudancaTaxa", field: "radar_limite_mudanca_taxa", label: "Mudança de taxa (p.p.)", kind: "pct", suffix: "p.p.",
+    hint: "Variação mínima para a taxa aparecer em O que mudou." },
+  { key: "quedaPreco", field: "radar_limite_queda_preco", label: "Queda de preço (%)", kind: "pct", suffix: "%",
+    hint: "Queda mínima do preço para aparecer em O que mudou." },
+  { key: "anbimaAntigo", field: "radar_dias_uteis_anbima_antigo", label: "Debênture antiga após (dias úteis)", kind: "int", suffix: "dias",
+    hint: "Depois disso a taxa da ANBIMA ganha o alerta Dado antigo." },
+  { key: "precosAntigo", field: "radar_dias_precos_antigo", label: "Preços de CRI/CRA antigos após (dias)", kind: "int", suffix: "dias",
+    hint: "Idade máxima do arquivo de preços que você envia." },
+  { key: "cvmAntigo", field: "radar_dias_cvm_antigo", label: "Informe da CVM antigo após (dias)", kind: "int", suffix: "dias",
+    hint: "A CVM publica com 1 a 2 meses de atraso." },
+  { key: "ofertas", field: "radar_dias_ofertas", label: "Ofertas novas dos últimos (dias)", kind: "int", suffix: "dias",
+    hint: "Janela das ofertas registradas na CVM mostradas em O que mudou." },
+  { key: "prazoMaximo", field: "radar_prazo_maximo_anos", label: "Prazo máximo (anos)", kind: "int", suffix: "anos",
+    hint: "Títulos que vencem depois disso (ou sem vencimento) não aparecem no Radar." },
+] as const;
+export type RadarKey = (typeof RADAR)[number]["key"];
+export type RadarForm = Record<RadarKey, string>;
+
 export interface ManualRow { ano: string; selic: string; ipca: string }
 
 /** Estado editável do formulário: tudo texto, como o usuário digita (percentuais em %, valores em R$). */
@@ -42,6 +66,7 @@ export interface SettingsForm {
   prazos: PrazosForm;
   ofertaAlerta: string;
   ofertaExpira: string;
+  radar: RadarForm;
 }
 
 export function toForm(s: Settings): SettingsForm {
@@ -69,6 +94,9 @@ export function toForm(s: Settings): SettingsForm {
     prazos: Object.fromEntries(PRAZOS.map((p) => [p.key, String(s[p.field])])) as PrazosForm,
     ofertaAlerta: String(s.oferta_alerta_dias),
     ofertaExpira: String(s.oferta_expira_dias),
+    radar: Object.fromEntries(
+      RADAR.map((r) => [r.key, r.kind === "pct" ? fractionToPercent(String(s[r.field])) : String(s[r.field])]),
+    ) as RadarForm,
   };
 }
 
@@ -152,6 +180,19 @@ export function buildSettings(f: SettingsForm, orig: Settings): BuildResult {
   if (expira === null || expira < 1) fail("oferta_expira_dias", "Informe um número de dias inteiro, a partir de 1");
   if (alerta !== null && expira !== null && alerta >= 1 && alerta >= expira) fail("oferta_alerta_dias", "O alerta deve vir antes da expiração");
 
+  const radar: Record<string, string | number> = {};
+  for (const r of RADAR) {
+    if (r.kind === "pct") {
+      const v = pct(f.radar[r.key], String(orig[r.field]));
+      if (v === null || Number(v) < 0 || Number(v) > 1) fail(r.field, "Informe um percentual entre 0 e 100");
+      radar[r.field] = v ?? "";
+    } else {
+      const v = integer(f.radar[r.key]);
+      if (v === null || v < 1) fail(r.field, "Informe um número inteiro, a partir de 1");
+      radar[r.field] = v ?? 0;
+    }
+  }
+
   // Linhas manuais: só bloqueiam o salvamento no modo Manual; no Focus, as originais seguem intactas.
   const rowErrors: Record<string, string> = {};
   const selicMap: Record<string, string> = {};
@@ -197,6 +238,7 @@ export function buildSettings(f: SettingsForm, orig: Settings): BuildResult {
     ...prazos,
     oferta_alerta_dias: alerta ?? 0,
     oferta_expira_dias: expira ?? 0,
+    ...radar,
   };
   return { settings, errors };
 }
@@ -241,11 +283,15 @@ export function fieldLabel(path: string): string {
     case "prazo_min_meses_lcd": return "Prazo mínimo da LCD";
     case "oferta_alerta_dias": return "Alertar após (dias)";
     case "oferta_expira_dias": return "Tirar do ranking após (dias)";
-    default: return path;
+    default: {
+      const r = RADAR.find((x) => x.field === head);
+      if (r) return r.label;
+    }
   }
+  return path;
 }
 
-export type GrupoId = "tributacao" | "custos" | "projecoes" | "dados" | "alertas" | "prazos" | "ofertas";
+export type GrupoId = "tributacao" | "custos" | "projecoes" | "dados" | "alertas" | "prazos" | "ofertas" | "radar";
 
 export function fieldGroup(path: string): GrupoId | null {
   const head = path.split(".")[0];
@@ -256,6 +302,7 @@ export function fieldGroup(path: string): GrupoId | null {
   if (head === "fgc_limite") return "alertas";
   if (head.startsWith("prazo_min_meses_")) return "prazos";
   if (head === "oferta_alerta_dias" || head === "oferta_expira_dias") return "ofertas";
+  if (head.startsWith("radar_")) return "radar";
   return null;
 }
 

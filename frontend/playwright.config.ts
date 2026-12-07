@@ -28,6 +28,9 @@ export default defineConfig({
       LIQUIDO_MARKET_FIXTURES: join(process.cwd(), "..", "backend", "tests", "fixtures", "market"),
       LIQUIDO_DB: join(dbDir, "liquido.db"),
       LIQUIDO_STATIC_DIR: join(process.cwd(), "dist"),
+      // Radar: arquivos reais recortados (ANBIMA, SND, CVM) e "hoje" fixo; nunca a rede
+      LIQUIDO_RADAR_FIXTURES: join(process.cwd(), "..", "backend", "tests", "fixtures", "radar"),
+      LIQUIDO_RADAR_HOJE: "2026-12-04",
       // importação de prints: cliente de LLM falso (fixtures) e variáveis fictícias; nunca o servidor real
       LIQUIDO_LLM_FIXTURES: join(process.cwd(), "..", "backend", "tests", "fixtures", "imports", "e2e"),
       LLM_BASE_URL: "http://127.0.0.1:1/v1",
