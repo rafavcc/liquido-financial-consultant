@@ -153,7 +153,7 @@ def atualizar_base(c: Container = Depends(get_container)) -> dict:
 def resolver_exposicao(bruto: BrutoApi, nomes: list[str]) -> dict[str, ExposicaoGrupo | None] | None:
     """Para o Comparador: None quando o Bruto não respondeu."""
     try:
-        res = bruto.resolve(nomes)["results"]
+        res = bruto.resolve(nomes, suggestions=False)["results"]  # o Comparador não precisa das sugestões
     except (BrutoUnavailable, BrutoError):
         return None
     out: dict[str, ExposicaoGrupo | None] = {}

@@ -74,7 +74,7 @@ def test_resolve_and_unlink_requests():
     c = client(handler)
     assert c.resolve(["A", "B"]) == {"results": {}, "base": {}}
     c.unlink("Banco Gama S.A.")
-    assert json.loads(calls[0][3]) == {"names": ["A", "B"]}
+    assert json.loads(calls[0][3]) == {"names": ["A", "B"], "suggestions": True}
     assert calls[1][:3] == ("DELETE", "/api/fgc/links", {"name": "Banco Gama S.A."})
 
 
@@ -92,3 +92,14 @@ def test_from_env(monkeypatch):
     assert fx.institutions("gama")[0]["cod_inst"] == "11111111"
     monkeypatch.delenv("LIQUIDO_BRUTO_FIXTURES")
     assert isinstance(bruto_from_env(http), BrutoClient)
+
+
+def test_resolve_can_skip_suggestions():
+    seen = []
+
+    def handler(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"results": {}, "base": {}})
+
+    client(handler).resolve(["A"], suggestions=False)
+    assert seen == [{"names": ["A"], "suggestions": False}]

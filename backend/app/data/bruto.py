@@ -29,7 +29,7 @@ class BrutoError(Exception):
 
 class BrutoApi(Protocol):
     def exposure(self) -> dict: ...
-    def resolve(self, names: list[str]) -> dict: ...
+    def resolve(self, names: list[str], suggestions: bool = True) -> dict: ...
     def link(self, name: str, cod_inst: str) -> dict: ...
     def unlink(self, name: str) -> None: ...
     def merges(self) -> list[dict]: ...
@@ -64,8 +64,8 @@ class BrutoClient:
     def exposure(self) -> dict:
         return self._call("GET", "/api/fgc")
 
-    def resolve(self, names: list[str]) -> dict:
-        return self._call("POST", "/api/fgc/resolve", json={"names": names})
+    def resolve(self, names: list[str], suggestions: bool = True) -> dict:
+        return self._call("POST", "/api/fgc/resolve", json={"names": names, "suggestions": suggestions})
 
     def link(self, name: str, cod_inst: str) -> dict:
         return self._call("PUT", "/api/fgc/links", json={"name": name, "cod_inst": cod_inst, "origin": "liquido"})
@@ -101,7 +101,7 @@ class FixtureBrutoClient:
     def exposure(self) -> dict:
         return self._read("fgc.json")
 
-    def resolve(self, names: list[str]) -> dict:
+    def resolve(self, names: list[str], suggestions: bool = True) -> dict:
         known = self._read("resolve.json")
         missing = {"linked": False, "total": "0", "suggestions": []}
         return {"results": {n: known.get(n, missing) for n in names}, "base": self.exposure()["base"]}
