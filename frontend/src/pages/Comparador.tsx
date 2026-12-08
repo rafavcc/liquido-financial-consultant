@@ -1,14 +1,16 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
-import type { Horizonte, ProductType, SimulationResult } from "../api/types";
+import type { Horizonte, ProductType, ProductView, SimulationResult } from "../api/types";
 import { EMPTY_FILTERS, Filters, type FilterState } from "../components/Filters";
-import { IconChevron } from "../components/Icons";
+import { IconChevron, IconPlus } from "../components/Icons";
 import { InputsBar } from "../components/InputsBar";
 import { SortSelect } from "../components/SortSelect";
 import { MarketStrip } from "../components/MarketStrip";
 import { ProductCard } from "../components/ProductCard";
+import { ConfirmDelete, InactiveCard, SelectionBar } from "../components/ProductActions";
 import { ProductDetail } from "../components/ProductDetail";
+import { ProductForm } from "../components/ProductForm";
 import { TiedDialog } from "../components/TiedDialog";
 import { SectionHeader } from "../components/SectionHeader";
 import { formatDate, maskBRL } from "../lib/format";
@@ -68,6 +70,14 @@ export function Comparador() {
   const [showOff, setShowOff] = useState(false);
   const [selected, setSelected] = useState<SimulationResult | null>(null);
 
+  // Gestão de produtos manuais (modo Selecionar)
+  const [selecting, setSelecting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [form, setForm] = useState<{ product?: ProductView } | null>(null);
+  const [toDelete, setToDelete] = useState<ProductView[] | null>(null);
+  const [showInativos, setShowInativos] = useState(false);
+  const [actionErrors, setActionErrors] = useState<string[]>([]);
+
   const [destacadoId, setDestacadoId] = useState<string | null>(null);
   const [empatados, setEmpatados] = useState<SimulationResult[] | null>(null);
   const destaqueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -125,6 +135,14 @@ export function Comparador() {
   // /simulate já traz `mercado`; a consulta própria só serve de fallback com entradas inválidas.
   const marketQ = useQuery({ queryKey: ["market"], queryFn: api.market, retry: false, enabled: !valido });
   const settingsQ = useQuery({ queryKey: ["settings"], queryFn: api.settings.get, retry: false });
+  const list = useQuery({ queryKey: ["products"], queryFn: api.products.list, retry: false });
+  const manuais = list.data;
+  const editaveis = useMemo(() => new Map((manuais ?? []).map((p) => [p.id, p])), [manuais]);
+  const inativos = useMemo(() => (manuais ?? []).filter((p) => !p.ativo || p.expirada), [manuais]);
+  const plataformasManuais = useMemo(
+    () => [...new Set((manuais ?? []).map((p) => p.plataforma))].sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [manuais],
+  );
   const isentos: ProductType[] = settingsQ.data?.ir_exempt_types ?? ISENTOS_PADRAO;
   const refresh = useMutation({
     mutationFn: api.refreshMarket,
@@ -133,6 +151,83 @@ export function Comparador() {
       void qc.invalidateQueries({ queryKey: ["simulate"] });
     },
   });
+
+  // Ids que deixaram de ser editáveis (excluídos, por exemplo) saem da seleção.
+  useEffect(() => {
+    if (!manuais) return;
+    setSelectedIds((prev) => {
+      const next = new Set([...prev].filter((id) => editaveis.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [manuais, editaveis]);
+
+  const exitSelection = useCallback(() => {
+    setSelecting(false);
+    setSelectedIds(new Set());
+  }, []);
+  useEffect(() => {
+    if (!selecting || form || toDelete) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") exitSelection();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selecting, form, toDelete, exitSelection]);
+
+  const refetchAll = () => {
+    void qc.invalidateQueries({ queryKey: ["products"] });
+    void qc.invalidateQueries({ queryKey: ["simulate"] });
+  };
+  const onActionError = (e: unknown) =>
+    setActionErrors(e instanceof ApiError ? e.messages : ["Não foi possível concluir a operação."]);
+  const clearSelection = () => setSelectedIds(new Set());
+
+  const duplicate = useMutation({
+    mutationFn: (p: ProductView) => api.products.duplicate(p.id),
+    onSuccess: () => { setActionErrors([]); clearSelection(); refetchAll(); },
+    onError: onActionError,
+  });
+  const setAtivo = useMutation({
+    mutationFn: async ({ ps, ativo }: { ps: ProductView[]; ativo: boolean }) => {
+      for (const p of ps) {
+        const { idade_dias: _i, expirada: _e, ...dados } = p;
+        await api.products.update(p.id, { ...dados, ativo });
+      }
+    },
+    onSuccess: () => { setActionErrors([]); clearSelection(); },
+    onError: onActionError,
+    onSettled: refetchAll,
+  });
+  const remove = useMutation({
+    mutationFn: async (ps: ProductView[]) => {
+      for (const p of ps) await api.products.remove(p.id);
+    },
+    onSuccess: () => { setActionErrors([]); setToDelete(null); exitSelection(); },
+    onError: (e) => { setToDelete(null); onActionError(e); },
+    onSettled: refetchAll,
+  });
+  const busy = duplicate.isPending || setAtivo.isPending || remove.isPending;
+
+  const toggleSelect = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else if (editaveis.has(id)) next.add(id);
+      return next;
+    });
+  const selectedProducts = [...selectedIds].map((id) => editaveis.get(id)).filter((p): p is ProductView => !!p);
+  const selProps = (id: string) => ({
+    selectionMode: selecting,
+    selectable: selecting && editaveis.has(id),
+    selected: selectedIds.has(id),
+    onToggleSelect: toggleSelect,
+  });
+  const openEdit = (p: ProductView) => {
+    exitSelection();
+    setForm({ product: p });
+  };
+  const loadError = list.error instanceof ApiError ? list.error.messages : list.error ? ["Não foi possível carregar os produtos."] : [];
+  const gestaoErros = [...actionErrors, ...loadError];
 
   // Com entradas inválidas (ou erro) não mostramos resultados antigos mantidos por keepPreviousData.
   const data = valido && !sim.isError ? sim.data : undefined;
@@ -179,7 +274,7 @@ export function Comparador() {
   const fmtAlvo = alvo ? formatDate(alvo) : "";
 
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 ${selecting ? "pb-28 sm:pb-20" : ""}`}>
       <MarketStrip mercado={mercado} refreshing={refresh.isPending} onRefresh={() => refresh.mutate()} />
 
       <InputsBar
@@ -219,7 +314,44 @@ export function Comparador() {
       <div className="flex flex-wrap items-center gap-2">
         <Filters value={filters} plataformas={plataformas} onChange={setFilters} />
         <SortSelect value={ordenacao} onChange={setOrdenacao} semData={semData} />
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={selecting}
+            onClick={() => (selecting ? exitSelection() : setSelecting(true))}
+            className="rounded-full border border-line px-4 py-2 text-sm font-medium text-muted transition hover:text-ink"
+          >
+            {selecting ? "Cancelar" : "Selecionar"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setForm({})}
+            className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-fg transition hover:opacity-90 [&_svg]:h-4 [&_svg]:w-4"
+          >
+            <IconPlus /> Novo produto
+          </button>
+        </div>
       </div>
+
+      {gestaoErros.length > 0 && (
+        <div role="alert" className="rounded-xl border border-neg/30 bg-neg-bg px-3 py-2 text-sm text-neg">
+          {gestaoErros.map((m) => (
+            <p key={m}>{m}</p>
+          ))}
+        </div>
+      )}
+
+      {list.isSuccess && list.data.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-line px-4 py-10 text-center">
+          <p className="font-medium">Nenhum produto cadastrado</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
+            Cadastre as ofertas que você viu na XP, no BTG ou em outra plataforma para compará-las com o Tesouro Direto.
+          </p>
+          <button type="button" onClick={() => setForm({})} className="mt-4 rounded-full bg-accent px-5 py-2 text-sm font-semibold text-accent-fg hover:opacity-90">
+            Cadastrar primeiro produto
+          </button>
+        </div>
+      )}
 
       {sim.isPending && valido && <p className="py-10 text-center text-sm text-muted">Calculando…</p>}
 
@@ -238,7 +370,7 @@ export function Comparador() {
               ) : (
                 <div className="grid gap-3 md:grid-cols-2">
                   {verdes.lista.map((r, i) => (
-                    <ProductCard key={r.product.id} result={r} rank={i + 1} destaque="taxa" dominantes={verdes.dom.get(r.product.id)} onDominantes={irParaDominante} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
+                    <ProductCard key={r.product.id} result={r} rank={i + 1} destaque="taxa" dominantes={verdes.dom.get(r.product.id)} onDominantes={irParaDominante} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} {...selProps(r.product.id)} />
                   ))}
                 </div>
               )}
@@ -256,7 +388,7 @@ export function Comparador() {
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {verdes.lista.map((r, i) => (
-                  <ProductCard key={r.product.id} result={r} rank={i + 1} dominantes={verdes.dom.get(r.product.id)} onDominantes={irParaDominante} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
+                  <ProductCard key={r.product.id} result={r} rank={i + 1} dominantes={verdes.dom.get(r.product.id)} onDominantes={irParaDominante} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} {...selProps(r.product.id)} />
                 ))}
               </div>
             )}
@@ -276,7 +408,7 @@ export function Comparador() {
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {vermelhos.lista.map((r) => (
-                  <ProductCard key={r.product.id} result={r} dominantes={vermelhos.dom.get(r.product.id)} onDominantes={irParaDominante} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
+                  <ProductCard key={r.product.id} result={r} dominantes={vermelhos.dom.get(r.product.id)} onDominantes={irParaDominante} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} {...selProps(r.product.id)} />
                 ))}
               </div>
             )}
@@ -304,7 +436,7 @@ export function Comparador() {
               {showOff && (
                 <div className="grid gap-3 md:grid-cols-2">
                   {cinzas.lista.map((r) => (
-                    <ProductCard key={r.product.id} result={r} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} />
+                    <ProductCard key={r.product.id} result={r} destacado={destacadoId === r.product.id} hoje={hoje} onSelect={setSelected} isentoTypes={isentos} {...selProps(r.product.id)} />
                   ))}
                 </div>
               )}
@@ -312,6 +444,63 @@ export function Comparador() {
           )}
         </div>
       )}
+
+      {inativos.length > 0 && (
+        <section aria-label="Inativos e expirados">
+          <SectionHeader
+            tone="off"
+            title="Inativos e expirados"
+            count={inativos.length}
+            hint="Não entram na comparação; reative ou edite para voltar"
+            action={
+              <button
+                type="button"
+                aria-expanded={showInativos}
+                aria-label={showInativos ? "Recolher inativos e expirados" : "Mostrar inativos e expirados"}
+                onClick={() => setShowInativos((s) => !s)}
+                className="rounded-full p-1.5 text-muted hover:text-ink"
+              >
+                <IconChevron open={showInativos} />
+              </button>
+            }
+          />
+          {showInativos && (
+            <ul className="grid gap-3 md:grid-cols-2">
+              {inativos.map((p) => (
+                <InactiveCard
+                  key={p.id}
+                  p={p}
+                  selectionMode={selecting}
+                  selected={selectedIds.has(p.id)}
+                  onClick={(prod) => (selecting ? toggleSelect(prod.id) : setForm({ product: prod }))}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {selecting && selectedProducts.length > 0 && (
+        <SelectionBar
+          selected={selectedProducts}
+          busy={busy}
+          onEdit={() => openEdit(selectedProducts[0])}
+          onDuplicate={() => duplicate.mutate(selectedProducts[0])}
+          onSetAtivo={(ativo) => setAtivo.mutate({ ps: selectedProducts, ativo })}
+          onDelete={() => setToDelete(selectedProducts)}
+        />
+      )}
+
+      {form && (
+        <ProductForm
+          key={form.product?.id ?? "novo"}
+          open
+          product={form.product}
+          plataformas={plataformasManuais}
+          onOpenChange={(o) => !o && setForm(null)}
+        />
+      )}
+      <ConfirmDelete products={toDelete} pending={remove.isPending} onCancel={() => setToDelete(null)} onConfirm={() => toDelete && remove.mutate(toDelete)} />
 
       <TiedDialog items={empatados} hoje={hoje} onPick={irAte} onCancel={() => setEmpatados(null)} />
 
