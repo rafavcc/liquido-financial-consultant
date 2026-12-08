@@ -303,7 +303,7 @@ o que conflitar acima.
 - **Alerta** `OFERTA_ANTIGA` (novo `AlertCode`) quando `idade ≥ oferta_alerta_dias`:
   "Oferta registrada há N dias — confira se ainda está disponível".
 - Selo `IMPORTADO_IA` (novo `AlertCode`, informativo) nos produtos com `origem = IA`.
-- Página Produtos: mostra a idade ("há 3 dias"), selo "expirada" e um filtro "mostrar expiradas"
+- Página Produtos (hoje a seção "Inativos e expirados" do Comparador, desde 2026-12-07): mostra a idade ("há 3 dias"), selo "expirada" e um filtro "mostrar expiradas"
   (padrão: mostrar, em cinza, no fim da lista).
 
 ### 7.3 Renovação (deduplicação)

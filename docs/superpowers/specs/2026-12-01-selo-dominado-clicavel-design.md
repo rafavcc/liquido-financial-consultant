@@ -15,7 +15,7 @@ dominância não muda) e revoga o selo "importado por IA" de `2026-11-23-importa
    - Clicar no selo não abre os detalhes; o resto do card continua abrindo.
 2. A tag "Importado por IA" some do card e da lista de alertas dos detalhes. "Ver print" e a origem no backend ficam.
 
-**Fora do escopo:** excluir produtos no Comparador (já existe em Produtos, decisão do usuário); backend.
+**Fora do escopo:** excluir produtos no Comparador (já existe em Produtos, decisão do usuário; em 2026-12-07 a gestão de produtos passou para o Comparador, modo Selecionar); backend.
 
 ## Abordagens
 

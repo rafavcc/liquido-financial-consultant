@@ -223,9 +223,13 @@ produto fictício (selo "exemplo").
    ```
 2. **Detalhe do produto** (gaveta/modal ao tocar no card): decomposição bruto → IR → IOF → custódia
    → taxas → líquido; gráfico da evolução do valor no tempo; premissas de projeção usadas.
-3. **Produtos**: lista com ativar/desativar, criar, editar, duplicar, excluir; formulário dinâmico
-   por tipo, com validações (carência mínima LCI/LCA, vencimento futuro, taxa plausível). Tesouro
-   aparece como somente leitura (vem da internet).
+3. **Gestão de produtos, dentro do Comparador** (a página Produtos foi removida; decisão do usuário,
+   2026-12-07): botão "Novo produto" e modo **Selecionar**. Com o modo ligado, tocar num card marca o
+   card em vez de abrir o detalhe, e uma barra inferior oferece Editar e Duplicar (com 1 selecionado),
+   Ativar/Desativar e Excluir (com confirmação; vários de uma vez). Uma seção recolhível "Inativos e
+   expirados" lista os produtos que a simulação não mostra. Formulário dinâmico por tipo, com
+   validações (carência mínima LCI/LCA, vencimento futuro, taxa plausível). Os cards do Tesouro não
+   são selecionáveis (somente leitura; vêm da internet). `/produtos` redireciona para `/`.
 4. **Configurações**: tributação (tabelas IR/IOF, come-cotas, isenções por tipo), custos (custódia
    B3, isenção Tesouro Selic), projeções (Focus vs manual por ano; spread CDI–Selic), dados (validade
    do cache, botão atualizar, última atualização por fonte), alertas (limite FGC). Botão "restaurar padrões".
