@@ -490,3 +490,32 @@ test("Novo produto abre o formulário vazio", async () => {
   const dialog = screen.getByRole("dialog", { name: "Novo produto" });
   expect(within(dialog).getByLabelText("Nome")).toHaveValue("");
 });
+
+test("seleção descarta cards que sumiram por filtro ou seção recolhida", async () => {
+  const lci = { ...fixtureResult, product: { ...fixtureResult.product, id: "lci-x", nome: "LCI X", tipo: "LCI" as const } };
+  mocked.products.list.mockResolvedValue([meu, { ...meu, id: "lci-x", nome: "LCI X", tipo: "LCI" }]);
+  mocked.simulate.mockResolvedValue({ ...fixtureResponse, vence_ate_data: [fixtureResult, lci] });
+  const user = userEvent.setup();
+  setup();
+  await selecionar(user);
+  await user.click(screen.getByRole("button", { name: "CDB Banco Alfa" }));
+  await user.click(screen.getByRole("button", { name: "LCI X" }));
+  expect(screen.getByText("2 selecionados")).toBeInTheDocument();
+  await user.click(within(screen.getByRole("region", { name: "Filtros" })).getByRole("button", { name: "CDB" }));
+  expect(screen.queryByRole("button", { name: "LCI X" })).toBeNull();
+  expect(await screen.findByText("1 selecionado")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Editar" })).toBeInTheDocument();
+});
+
+test("recolher Inativos e expirados descarta os selecionados de lá", async () => {
+  const velha: ProductView = { ...meu, id: "velha", nome: "CDB Velho", expirada: true };
+  mocked.products.list.mockResolvedValue([meu, velha]);
+  const user = userEvent.setup();
+  setup();
+  await selecionar(user);
+  await user.click(screen.getByRole("button", { name: "Mostrar inativos e expirados" }));
+  await user.click(screen.getByRole("button", { name: /CDB Velho/ }));
+  expect(screen.getByText("1 selecionado")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Recolher inativos e expirados" }));
+  expect(screen.queryByText("1 selecionado")).toBeNull();
+});

@@ -260,6 +260,23 @@ export function Comparador() {
     return { verdes: secao(data?.vence_ate_data), vermelhos: secao(data?.vence_depois), cinzas: secao(data?.indisponiveis) };
   }, [data, filters, isentos, ordenacao]);
 
+  // Só cartões visíveis podem continuar selecionados (filtro, data, horizonte ou seção recolhida).
+  const visiveisIds = useMemo(() => {
+    const ids = new Set<string>();
+    const add = (l: SimulationResult[]) => l.forEach((r) => editaveis.has(r.product.id) && ids.add(r.product.id));
+    add(verdes.lista);
+    add(vermelhos.lista);
+    if (showOff) add(cinzas.lista);
+    if (showInativos) inativos.forEach((p) => ids.add(p.id));
+    return ids;
+  }, [verdes, vermelhos, cinzas, showOff, showInativos, inativos, editaveis]);
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      const next = new Set([...prev].filter((id) => visiveisIds.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [visiveisIds]);
+
   const erroValidacao =
     valorNum === null || Number(valorNum) <= 0
       ? "Informe um valor maior que zero."
@@ -317,7 +334,6 @@ export function Comparador() {
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
-            aria-pressed={selecting}
             onClick={() => (selecting ? exitSelection() : setSelecting(true))}
             className="rounded-full border border-line px-4 py-2 text-sm font-medium text-muted transition hover:text-ink"
           >
