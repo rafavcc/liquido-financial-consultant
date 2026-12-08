@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { useTheme, type Tema } from "../lib/theme";
-import { IconBox, IconCompare, IconGear, IconImport, IconMonitor, IconMoon, IconRadar, IconShield, IconSun, IconTrend } from "./Icons";
+import { IconCompare, IconGear, IconImport, IconMonitor, IconMoon, IconRadar, IconShield, IconSun, IconTrend } from "./Icons";
 
 const NAV = [
   { to: "/", label: "Comparador", icon: <IconCompare />, end: true },
-  { to: "/produtos", label: "Produtos", icon: <IconBox />, end: false },
   { to: "/importar", label: "Importar", icon: <IconImport />, end: false },
   { to: "/configuracoes", label: "Configurações", icon: <IconGear />, end: false },
   { to: "/mercado", label: "Mercado", icon: <IconTrend />, end: false },

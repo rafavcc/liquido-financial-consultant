@@ -1,10 +1,9 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { Comparador } from "./pages/Comparador";
 import { Configuracoes } from "./pages/Configuracoes";
 import { Importar } from "./pages/Importar";
-import { Produtos } from "./pages/Produtos";
 
 const Radar = lazy(() => import("./pages/Radar").then((m) => ({ default: m.Radar })));
 const RadarTitulo = lazy(() => import("./pages/RadarTitulo").then((m) => ({ default: m.RadarTitulo })));
@@ -24,7 +23,7 @@ export default function App() {
       <Suspense fallback={<p className="py-16 text-center text-sm text-muted">Carregando…</p>}>
         <Routes>
           <Route path="/" element={<Comparador />} />
-          <Route path="/produtos" element={<Produtos />} />
+          <Route path="/produtos" element={<Navigate to="/" replace />} />
           <Route path="/importar" element={<Importar />} />
           <Route path="/configuracoes" element={<Configuracoes />} />
           <Route path="/mercado" element={<Mercado />} />

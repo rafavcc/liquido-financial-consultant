@@ -29,6 +29,8 @@ test("importa um print, vê o produto no comparador e corrige a falha", async ({
   await expect(dialog).toBeHidden();
   await expect(falhas).toBeHidden();
 
-  await nav.getByRole("link", { name: "Produtos" }).click();
-  await expect(page.getByText("CDB Gama 2029")).toBeVisible();
+  await nav.getByRole("link", { name: "Comparador" }).click();
+  await page.getByLabel("Quanto você quer investir?").fill("50.000,00");
+  await page.getByLabel("Preciso do dinheiro em").fill(DATA_ALVO);
+  await expect(page.locator("article").filter({ hasText: "CDB Gama 2029" })).toBeVisible();
 });
