@@ -284,7 +284,6 @@ Uma única conexão SQLite é compartilhada, protegida por um lock (`Container` 
 flowchart TB
     APP[App.tsx — rotas] --> LAY[Layout<br/>cabeçalho e navegação<br/>barra inferior no celular]
     LAY --> P1[/ Comparador /]
-    LAY --> P2[/produtos /]
     LAY --> P3[/configuracoes /]
     LAY --> P4[/mercado /]
 
@@ -296,7 +295,8 @@ flowchart TB
     PD --> EC[EvolutionChart]
     PC --> AB[AlertBadge]
 
-    P2 --> PF[ProductForm<br/>formulário dinâmico]
+    P1 --> SEL[Modo Selecionar<br/>SelectionBar · Inativos e expirados]
+    SEL --> PF[ProductForm<br/>formulário dinâmico]
     P3 --> IRT[Tabelas IR e IOF]
     P3 --> PROJ[Projeções Focus / manual]
     P4 --> MCH[Gráfico de projeção]
