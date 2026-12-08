@@ -163,3 +163,34 @@ test("debênture tributada mostra Tributada e Sem FGC; isenta mostra Isento de I
     "title", "Só para investidor qualificado: a plataforma pode pedir o termo de declaração",
   );
 });
+
+test("ProductCard sem props de seleção: sem checkbox nem aria-pressed", () => {
+  render(<ProductCard result={fixtureResult} />);
+  expect(screen.queryByTestId("card-checkbox")).toBeNull();
+  expect(screen.getByRole("button")).not.toHaveAttribute("aria-pressed");
+});
+
+test("ProductCard em modo seleção: checkbox, aria-pressed e alterna em vez de abrir o detalhe", async () => {
+  const onSelect = vi.fn();
+  const onToggleSelect = vi.fn();
+  render(<ProductCard result={fixtureResult} onSelect={onSelect} selectionMode selectable selected onToggleSelect={onToggleSelect} />);
+  expect(screen.getByTestId("card-checkbox")).toBeInTheDocument();
+  const btn = screen.getByRole("button");
+  expect(btn).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(btn);
+  expect(onToggleSelect).toHaveBeenCalledWith(fixtureResult.product.id);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+test("ProductCard não editável em modo seleção fica esmaecido e sem checkbox", () => {
+  render(<ProductCard result={fixtureResult} selectionMode />);
+  expect(screen.queryByTestId("card-checkbox")).toBeNull();
+  expect(screen.getByRole("button")).toBeDisabled();
+  expect(screen.getByRole("article").className).toMatch(/opacity-50/);
+});
+
+test("selo de dominância fica inerte em modo seleção", () => {
+  const dom = { ...fixtureResult, product: { ...fixtureResult.product, id: "x", nome: "Outro" } };
+  render(<ProductCard result={fixtureResult} dominantes={[dom]} onDominantes={vi.fn()} selectionMode selectable />);
+  expect(screen.getByRole("button", { name: /Há opção melhor/ })).toBeDisabled();
+});

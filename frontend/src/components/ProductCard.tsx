@@ -18,6 +18,12 @@ interface Props {
   destacado?: boolean;
   /** Data de hoje (ISO); padrão: hoje local. */
   hoje?: string;
+  /** Modo Selecionar ligado no Comparador (cards não editáveis ficam esmaecidos). */
+  selectionMode?: boolean;
+  /** Modo ligado e o card é editável (produto manual). */
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (id: string) => void;
 }
 
 const hojeIso = () => {
@@ -32,7 +38,7 @@ const Chip = ({ children, className = "", title }: { children: React.ReactNode; 
   </span>
 );
 
-export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "valor", dominantes, onDominantes, destacado = false, hoje }: Props) {
+export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "valor", dominantes, onDominantes, destacado = false, hoje, selectionMode = false, selectable = false, selected = false, onToggleSelect }: Props) {
   const p = result.product;
   const late = result.secao === "VENCE_DEPOIS";
   const off = result.secao === "INDISPONIVEL";
@@ -41,18 +47,28 @@ export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "v
   const porTaxa = destaque === "taxa" && result.taxa_liquida_aa !== null;
 
   const border = late ? "border-neg/40 hover:border-neg" : off ? "border-line" : "border-line hover:border-accent";
+  const blocked = selectionMode && !selectable;
   const stripe = late ? "before:bg-neg" : off ? "before:bg-off/40" : "before:bg-pos";
 
   return (
     <article
       id={"card-" + p.id}
       data-destacado={destacado ? "true" : undefined}
-      className={`${destacado ? "ring-2 ring-accent " : ""}relative block w-full overflow-hidden rounded-2xl border bg-surface p-4 text-left shadow-card transition
+      className={`${destacado || selected ? "ring-2 ring-accent " : ""}${blocked ? "opacity-50 " : ""}relative block w-full overflow-hidden rounded-2xl border bg-surface p-4 text-left shadow-card transition
         before:absolute before:inset-y-0 before:left-0 before:w-1 before:content-[''] ${stripe} ${border}
         ${off ? "opacity-80" : ""} hover:shadow-md focus-within:ring-2 focus-within:ring-accent`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
+          {selectable && (
+            <span
+              data-testid="card-checkbox"
+              aria-hidden="true"
+              className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border text-xs font-bold ${selected ? "border-accent bg-accent text-accent-fg" : "border-line bg-surface"}`}
+            >
+              {selected ? "✓" : ""}
+            </span>
+          )}
           {rank !== undefined && (
             <span className="mt-0.5 flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-pos-bg px-1.5 text-xs font-bold text-pos">
               #{rank}
@@ -62,7 +78,9 @@ export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "v
             <h3 className="truncate text-[15px] font-semibold leading-tight">
               <button
                 type="button"
-                onClick={() => onSelect?.(result)}
+                aria-pressed={selectionMode && selectable ? selected : undefined}
+                disabled={blocked}
+                onClick={() => (selectionMode ? onToggleSelect?.(p.id) : onSelect?.(result))}
                 className="text-left after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
               >
                 {p.nome}
@@ -99,6 +117,7 @@ export function ProductCard({ result, rank, onSelect, isentoTypes, destaque = "v
         {dominantes && dominantes.length > 0 && (
           <button
             type="button"
+            disabled={selectionMode}
             onClick={() => onDominantes?.(dominantes)}
             className="relative z-10 inline-flex max-w-full items-center rounded-md bg-warn-bg px-1.5 py-0.5 text-[11px] font-medium leading-4 text-warn hover:opacity-80"
           >
